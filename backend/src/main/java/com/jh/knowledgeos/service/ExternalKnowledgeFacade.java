@@ -47,12 +47,12 @@ public class ExternalKnowledgeFacade {
         List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
         if (boundKb != null) {
             KnowledgeBase base = knowledgeBaseService.get(boundKb);
-            if (base != null) {
+            if (base != null && !"ARCHIVED".equals(base.getStatus())) {
                 rows.add(toBaseRow(base));
             }
             return rows;
         }
-        for (KnowledgeBase base : knowledgeBaseService.list()) {
+        for (KnowledgeBase base : knowledgeBaseService.listPublic()) {
             rows.add(toBaseRow(base));
         }
         return rows;
@@ -281,7 +281,7 @@ public class ExternalKnowledgeFacade {
         return knowledgeService.graph(kb, code, tags(permissionTags), depth, limit);
     }
 
-    public Object trace(String queryId) {
+    public Map<String, Object> trace(String queryId) {
         return knowledgeService.trace(queryId);
     }
 

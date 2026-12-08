@@ -53,6 +53,10 @@ public class KnowledgeBaseService {
         return mapper.listKnowledgeBases(user == null ? null : user.getId(), all);
     }
 
+    public List<KnowledgeBase> listPublic() {
+        return mapper.listKnowledgeBases(null, false);
+    }
+
     /**
      * Single workspace lookup, used by external callers bound to one knowledge base.
      */

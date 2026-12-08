@@ -57,6 +57,7 @@ public class ExternalAccessService {
      * Resolves the presented credential, enforcing status, expiry and the per-minute quota.
      */
     public ApiKey authenticate(HttpServletRequest request) {
+        rejectUnsupportedDelegation(request);
         String secret = extractSecret(request);
         if (secret == null) {
             throw new UnauthorizedException("缺少 API Key：请通过 " + HEADER + " 或 Authorization: Bearer 提供");
@@ -67,6 +68,13 @@ public class ExternalAccessService {
         }
         rateLimiter.check(key);
         return key;
+    }
+
+    private void rejectUnsupportedDelegation(HttpServletRequest request) {
+        if (request.getHeader("X-Octop-Identity") != null
+                || request.getHeader("X-AKB-Workload-Assertion") != null) {
+            throw new UnauthorizedException("当前版本不支持此身份断言，请使用支持委托认证的接口版本");
+        }
     }
 
     public void assertScope(ApiKey key, String scope) {
@@ -102,6 +110,7 @@ public class ExternalAccessService {
      * otherwise the API key itself — and in both cases the origin has to be one the key allows.
      */
     public ApiKey authenticateEmbed(HttpServletRequest request) {
+        rejectUnsupportedDelegation(request);
         String token = extractEmbedToken(request);
         if (token != null) {
             ApiKey key = authenticateEmbedToken(token, request);

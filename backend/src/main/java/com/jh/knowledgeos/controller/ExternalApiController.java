@@ -57,7 +57,7 @@ public class ExternalApiController {
     @GetMapping("/bases")
     @Operation(summary = "列出当前 API Key 可见的知识库")
     public ApiResponse<Object> bases(HttpServletRequest request) throws Exception {
-        return call(request, "GET /bases", null, (key, kb) -> facade.bases(key.getKnowledgeBaseId()));
+        return call(request, "GET /bases", null, ApiKey.SCOPE_READ, false, (key, kb) -> facade.bases(key.getKnowledgeBaseId()));
     }
 
     @PostMapping("/query")
@@ -118,7 +118,18 @@ public class ExternalApiController {
     @GetMapping("/queries/{queryId}")
     @Operation(summary = "问答链路回放：按 queryId 取回完整检索与生成轨迹")
     public ApiResponse<Object> trace(HttpServletRequest request, @PathVariable String queryId) throws Exception {
-        return call(request, "GET /queries/{queryId}", null, (key, kb) -> facade.trace(queryId));
+        return call(request, "GET /queries/{queryId}", null, ApiKey.SCOPE_READ, false, (key, kb) -> {
+            Map<String, Object> trace = facade.trace(queryId);
+            if (trace.isEmpty()) {
+                return trace;
+            }
+            Object baseId = trace.get("knowledgeBaseId");
+            if (!(baseId instanceof Number)) {
+                throw new SecurityException("无法确定此轨迹的知识库归属");
+            }
+            accessService.resolveKnowledgeBase(key, ((Number) baseId).longValue());
+            return trace;
+        });
     }
 
     @GetMapping("/overview")
@@ -130,8 +141,7 @@ public class ExternalApiController {
     @PostMapping("/documents/text")
     @Operation(summary = "文本接入：走与控制台上传一致的解析与摄入管道")
     public ApiResponse<Object> ingestText(HttpServletRequest request, @Valid @RequestBody ExternalIngestRequest body) throws Exception {
-        return call(request, "POST /documents/text", body.getKnowledgeBaseId(), (key, kb) -> {
-            accessService.assertScope(key, ApiKey.SCOPE_INGEST);
+        return call(request, "POST /documents/text", body.getKnowledgeBaseId(), ApiKey.SCOPE_INGEST, true, (key, kb) -> {
             List<String> tags = body.getPermissionTags();
             return facade.ingestText(kb, body.getTitle(), body.getText(), tags == null || tags.isEmpty() ? null : String.join(",", tags));
         });
@@ -141,6 +151,11 @@ public class ExternalApiController {
      * One gate for the whole channel: enabled, credential, scope, quota, then audit.
      */
     private ApiResponse<Object> call(HttpServletRequest request, String method, Long requestedKb, ExternalCall body) throws Exception {
+        return call(request, method, requestedKb, ApiKey.SCOPE_READ, true, body);
+    }
+
+    private ApiResponse<Object> call(HttpServletRequest request, String method, Long requestedKb,
+        String scope, boolean requiresBase, ExternalCall body) throws Exception {
         long start = System.currentTimeMillis();
         ApiKey key = null;
         // Read once, then hand it to every outcome below. Messages that "缺少 knowledgeBaseId" are
@@ -152,7 +167,8 @@ public class ExternalApiController {
                 throw new SecurityException("对外接口服务已关闭");
             }
             key = accessService.authenticateEmbed(request);
-            Long kb = requestedKb == null ? null : accessService.resolveKnowledgeBase(key, requestedKb);
+            accessService.assertScope(key, scope);
+            Long kb = requiresBase ? accessService.resolveKnowledgeBase(key, requestedKb) : null;
             Object data = body.run(key, kb);
             auditService.record(key, ApiCallAudit.CHANNEL_REST, method, kb, 200, System.currentTimeMillis() - start, null, params, data, ExternalAccessService.embedTokenOf(request));
             return ApiResponse.ok(data);
