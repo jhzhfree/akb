@@ -1192,7 +1192,7 @@ knowledge:
 检索时明确选择其中一个公开库。REST 查询、轨迹读取及目录读取需要 `READ`，
 轨迹还需对应凭证可访问的库。
 
-带有 `X-Octop-Identity` 或 `X-AKB-Workload-Assertion` 的调用会被拒绝。
+传统服务凭证端点拒绝带有 `X-Octop-Identity` 或 `X-AKB-Workload-Assertion` 的调用。
 配置逐请求人员或工作负载委托时，使用已支持并通过联调的 AKB 对应版本。
 
 Octop 可通过 `GET /api/v1/external/connection` 核验服务凭证，再读取 `GET /api/v1/external/bases`。
@@ -1200,3 +1200,20 @@ Octop 可通过 `GET /api/v1/external/connection` 核验服务凭证，再读取
 `POST /api/v1/external/kb/retrievals`，提交 `knowledgeBaseId`、`question` 和可选的 `topK`，
 返回 `data.chunks`。如果请求同时提供 `X-Knowledge-Base-Id`，它必须与请求体中的库 ID 一致。
 将 Octop 来源配置为 `akb-rest` 和 `service`，使用具备读取权限的 API Key。
+
+## Octop 员工委托检索
+
+生产环境为 Octop 签发独立 `EMPLOYEE_READ` 凭证。获取 AKB 返回的 `keyCode` 并配置下列环境变量，再重启 AKB。
+
+| 配置 | 内容 |
+| --- | --- |
+| `AKB_OCTOP_EMPLOYEE_ISSUER`、`AKB_OCTOP_EMPLOYEE_AUDIENCE`、`AKB_OCTOP_EMPLOYEE_INSTANCE` | 与 Octop 的委托签发方、受众及实例 ID 一致 |
+| `AKB_OCTOP_EMPLOYEE_KEY_CODE` | 独立员工委托凭证的编号 |
+| `AKB_OCTOP_EMPLOYEE_PUBLIC_KEY_FILE` | Octop 签名密钥对应的 RSA PEM 公钥 |
+| `AKB_OCTOP_EMPLOYEE_LINKS_FILE` | 由部署管理员维护的一对一 JSON 映射，键为 Octop 用户 ID，值为 AKB 账号 ID |
+
+`GET /api/v1/external/employee/bases` 返回当前员工可见的库、稳定 ID、名称和描述。
+`POST /api/v1/external/employee/retrievals` 使用同一协议检索指定库。每次请求需要
+`X-API-Key` 和独立的 `X-Octop-Identity` 短期断言，且只能访问该员工现时获准的范围。
+AKB 从已验证员工账号解析权限标签。修改人员映射后重启加载，停用 AKB 账号或撤销库权限对后续请求生效。
+`V48` 持久化断言使用记录，防止跨进程重放。原有固定库调用继续使用原服务凭证及原路径。

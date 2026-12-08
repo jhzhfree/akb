@@ -21,6 +21,7 @@ public class ApiKey {
      * READ: 检索与问答；WRITE: 知识对象治理；INGEST: 接入与摄入。
      */
     public static final String SCOPE_READ = "READ";
+    public static final String SCOPE_EMPLOYEE_READ = "EMPLOYEE_READ";
 
     public static final String SCOPE_WRITE = "WRITE";
 

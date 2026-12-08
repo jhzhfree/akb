@@ -144,6 +144,9 @@ public class ApiKeyService {
                 if (value.isEmpty() || cleaned.contains(value)) {
                     continue;
                 }
+                if (ApiKey.SCOPE_EMPLOYEE_READ.equals(value)) {
+                    return ApiKey.SCOPE_EMPLOYEE_READ;
+                }
                 if (ApiKey.SCOPE_READ.equals(value) || ApiKey.SCOPE_WRITE.equals(value) || ApiKey.SCOPE_INGEST.equals(value)) {
                     cleaned.add(value);
                 }

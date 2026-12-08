@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * External contract over the platform's own capabilities.
@@ -54,6 +55,16 @@ public class ExternalKnowledgeFacade {
         }
         for (KnowledgeBase base : knowledgeBaseService.listPublic()) {
             rows.add(toBaseRow(base));
+        }
+        return rows;
+    }
+
+    public List<Map<String, Object>> employeeBases(Long boundKb, Predicate<KnowledgeBase> visible) {
+        List<Map<String, Object>> rows = new ArrayList<Map<String, Object>>();
+        for (KnowledgeBase base : knowledgeBaseService.list()) {
+            if ((boundKb == null || boundKb.equals(base.getId())) && visible.test(base)) {
+                rows.add(toBaseRow(base));
+            }
         }
         return rows;
     }

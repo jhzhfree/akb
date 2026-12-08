@@ -73,6 +73,11 @@ public class AclContextResolver {
         return role == UserRole.ADMIN || role == UserRole.KNOWLEDGE_ADMIN;
     }
 
+    public List<String> resolveVerifiedEmployee(User user) {
+        List<String> tags = mapper.resolveAclPermissionTags(user.getUserCode());
+        return tags == null ? Collections.<String>emptyList() : tags;
+    }
+
     public String currentSubjectCode() {
         if (!(RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes)) {
             return null;

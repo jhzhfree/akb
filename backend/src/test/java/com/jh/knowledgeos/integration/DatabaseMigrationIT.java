@@ -7,6 +7,21 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Collections;
+import java.util.Base64;
+import java.util.Date;
+import java.util.UUID;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.interfaces.RSAPrivateKey;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSHeader;
+import com.nimbusds.jose.crypto.RSASSASigner;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import com.jh.knowledgeos.service.KnowledgeService;
 import java.util.Map;
 import com.jh.knowledgeos.domain.QueryTraceRecord;
 import com.jh.knowledgeos.mapper.TraceMapper;
@@ -42,8 +57,34 @@ public class DatabaseMigrationIT {
     static final MySQLContainer<?> MYSQL = new
         MySQLContainer<>("mysql:8.0.36").withDatabaseName("knowledge_os").withUsername("knowledge").withPassword("knowledge123");
 
+    private static final KeyPair employeeKey = employeeKey();
+
+    private static KeyPair employeeKey() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception error) {
+            throw new IllegalStateException(error);
+        }
+    }
+
     @DynamicPropertySource
-    static void databaseProperties(DynamicPropertyRegistry registry) {
+    static void databaseProperties(DynamicPropertyRegistry registry) throws java.io.IOException {
+        Path publicKey = Files.createTempFile("akb-employee-test", ".pem");
+        Path links = Files.createTempFile("akb-employee-test", ".json");
+        publicKey.toFile().deleteOnExit();
+        links.toFile().deleteOnExit();
+        String pem = "-----BEGIN PUBLIC KEY-----\n" + Base64.getEncoder().encodeToString(
+            employeeKey.getPublic().getEncoded()) + "\n-----END PUBLIC KEY-----";
+        Files.write(publicKey, pem.getBytes(StandardCharsets.US_ASCII));
+        Files.write(links, "{\"42\":90101}".getBytes(StandardCharsets.US_ASCII));
+        registry.add("AKB_OCTOP_EMPLOYEE_ISSUER", () -> "https://octop.example");
+        registry.add("AKB_OCTOP_EMPLOYEE_AUDIENCE", () -> "akb-employee");
+        registry.add("AKB_OCTOP_EMPLOYEE_INSTANCE", () -> "test-octop");
+        registry.add("AKB_OCTOP_EMPLOYEE_KEY_CODE", () -> "AK_EMPLOYEE_SMOKE");
+        registry.add("AKB_OCTOP_EMPLOYEE_PUBLIC_KEY_FILE", publicKey::toString);
+        registry.add("AKB_OCTOP_EMPLOYEE_LINKS_FILE", links::toString);
         registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
         registry.add("spring.datasource.username", MYSQL::getUsername);
         registry.add("spring.datasource.password", MYSQL::getPassword);
@@ -160,6 +201,58 @@ public class DatabaseMigrationIT {
         mvc.perform(post(path).header("X-API-Key", secret).contentType("application/json")
                 .header("X-Octop-Identity", "unsupported").content(query))
             .andExpect(status().isUnauthorized());
+    }
+
+    @SpyBean
+    private KnowledgeService retrieval;
+
+    private static String assertion(String subject) throws Exception {
+        long now = System.currentTimeMillis();
+        SignedJWT signed = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), new JWTClaimsSet.Builder()
+                .issuer("https://octop.example").audience("akb-employee").subject(subject)
+                .claim("agent_id", "procurement").claim("octop_instance_id", "test-octop")
+                .issueTime(new Date(now)).expirationTime(new Date(now + 60_000))
+                .jwtID(UUID.randomUUID().toString().replace("-", "")).build());
+        signed.sign(new RSASSASigner((RSAPrivateKey) employeeKey.getPrivate()));
+        return signed.serialize();
+    }
+
+    @Test
+    void employeeCatalogAndRetrievalEnforceScopeAndReplayProtection() throws Exception {
+        jdbc.update("INSERT INTO t_user(id,user_code,username,password_hash,role) VALUES(90101,'USR_EMPLOYEE','octop-employee','fixture','VIEWER')");
+        jdbc.update("INSERT INTO t_knowledge_base(base_code,name,status,visibility,created_by) VALUES('KB_MINE','Employee procurement','ACTIVE','PRIVATE',90101)");
+        jdbc.update("INSERT INTO t_knowledge_base(base_code,name,status,visibility) VALUES('KB_HIDDEN','Hidden','ACTIVE','PRIVATE')");
+        Map<String, Object> credential = keys.create("Employee smoke", null,
+                Collections.singletonList(ApiKey.SCOPE_EMPLOYEE_READ), 60, null, null);
+        jdbc.update("UPDATE t_api_key SET key_code='AK_EMPLOYEE_SMOKE' WHERE id=?", credential.get("id"));
+        String secret = (String) credential.get("secret");
+        String catalog = "/api/v1/external/employee/bases";
+        String first = assertion("42");
+        mvc.perform(get(catalog).header("X-API-Key", secret).header("X-Octop-Identity", first))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.knowledgeBaseId=='KB_MINE')]").isNotEmpty())
+                .andExpect(jsonPath("$.data[?(@.knowledgeBaseId=='KB_HIDDEN')]").isEmpty());
+        mvc.perform(get(catalog).header("X-API-Key", secret).header("X-Octop-Identity", first))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(catalog).header("X-API-Key", secret).header("X-Octop-Identity", assertion("999")))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/external/bases").header("X-API-Key", secret))
+                .andExpect(status().isForbidden());
+
+        doReturn(Collections.singletonMap("candidates",
+                Collections.singletonList(Collections.singletonMap("content", "Allowed policy"))))
+                .when(retrieval).retrieve(anyMap());
+        String search = "/api/v1/external/employee/retrievals";
+        String body = "{\"knowledgeBaseId\":\"KB_MINE\",\"question\":\"采购\",\"topK\":3}";
+        mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
+                .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.chunks[0].content").value("Allowed policy"));
+        mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
+                .contentType("application/json").content(body.replace("KB_MINE", "KB_HIDDEN")))
+                .andExpect(status().isForbidden());
+        jdbc.update("UPDATE t_user SET status='DISABLED' WHERE id=90101");
+        mvc.perform(get(catalog).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42")))
+                .andExpect(status().isUnauthorized());
     }
 
     private boolean tableExists(Statement st, String table) throws Exception {
