@@ -41,6 +41,9 @@ export interface AnswerResult {
 }
 export interface DocumentRetryResult {
   documentId?:number
+  chunkCount?:number
+  chunkRevision?:number
+  revision?:number
   runId?:number
   status?:string
   stage?:string

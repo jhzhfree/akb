@@ -452,6 +452,7 @@ export interface ScoreChannelHit {
 export interface ScoreBreakdown {
   rrfScore?:number; rrfK?:number; channelWeights?:Record<string,number>
   channels?:ScoreChannelHit[]; qualityBoost?:number; qualitySignals?:Record<string,number>
+  chunkBoost?:number; chunkSignals?:Record<string,number>
   preRerankScore?:number; rerankScore?:number; finalScore?:number
   fusionRank?:number; rerankRank?:number; rankDelta?:number
   whyMatched?:string[]; filteredBy?:string[]
