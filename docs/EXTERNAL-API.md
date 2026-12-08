@@ -1194,3 +1194,9 @@ knowledge:
 
 带有 `X-Octop-Identity` 或 `X-AKB-Workload-Assertion` 的调用会被拒绝。
 配置逐请求人员或工作负载委托时，使用已支持并通过联调的 AKB 对应版本。
+
+Octop 可通过 `GET /api/v1/external/connection` 核验服务凭证，再读取 `GET /api/v1/external/bases`。
+目录在原有字段之外返回稳定的 `knowledgeBaseId`。查询片段时调用
+`POST /api/v1/external/kb/retrievals`，提交 `knowledgeBaseId`、`question` 和可选的 `topK`，
+返回 `data.chunks`。如果请求同时提供 `X-Knowledge-Base-Id`，它必须与请求体中的库 ID 一致。
+将 Octop 来源配置为 `akb-rest` 和 `service`，使用具备读取权限的 API Key。

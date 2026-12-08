@@ -6,11 +6,13 @@ import com.jh.knowledgeos.domain.ApiCallAudit;
 import com.jh.knowledgeos.domain.ApiKey;
 import com.jh.knowledgeos.dto.ExternalIngestRequest;
 import com.jh.knowledgeos.dto.ExternalQueryRequest;
+import com.jh.knowledgeos.dto.ExternalRetrievalRequest;
 import com.jh.knowledgeos.exception.RateLimitException;
 import com.jh.knowledgeos.exception.UnauthorizedException;
 import com.jh.knowledgeos.service.ExternalAccessService;
 import com.jh.knowledgeos.service.ExternalAuditService;
 import com.jh.knowledgeos.service.ExternalKnowledgeFacade;
+import com.jh.knowledgeos.service.PlatformEventPublisher;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -18,10 +20,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +56,39 @@ public class ExternalApiController {
         this.facade = facade;
         this.auditService = auditService;
         this.properties = properties.external();
+    }
+
+    @GetMapping("/connection")
+    @Operation(summary = "检查服务凭证连接")
+    public ApiResponse<Object> connection(HttpServletRequest request) throws Exception {
+        return call(request, "GET /connection", null, null, false, (key, kb) -> {
+            Map<String, Object> result = new LinkedHashMap<String, Object>();
+            result.put("connected", Boolean.TRUE);
+            result.put("agentIdentityRequired", Boolean.FALSE);
+            return result;
+        });
+    }
+
+    @PostMapping("/kb/retrievals")
+    @Operation(summary = "以稳定知识库 ID 检索片段")
+    public ApiResponse<Object> retrievals(HttpServletRequest request,
+        @RequestHeader(value = "X-Knowledge-Base-Id", required = false) String header,
+        @Valid @RequestBody ExternalRetrievalRequest body) throws Exception {
+        return call(request, "POST /kb/retrievals", null, ApiKey.SCOPE_READ, false, (key, unused) -> {
+            String id = body.getKnowledgeBaseId();
+            if (header != null && !header.equals(id)) {
+                throw new IllegalArgumentException("请求头与请求体的知识库 ID 不一致");
+            }
+            Long baseId = facade.visibleBaseId(key.getKnowledgeBaseId(), id);
+            Long resolved = accessService.resolveKnowledgeBase(key, baseId);
+            Map<String, Object> search = facade.search(key, resolved, body.getQuestion(),
+                body.getTopK(), null, PlatformEventPublisher.SOURCE_REST);
+            Object chunks = search.get("candidates");
+            if (!(chunks instanceof List)) {
+                throw new IllegalStateException("检索服务未返回片段列表");
+            }
+            return Collections.singletonMap("chunks", chunks);
+        });
     }
 
     @GetMapping("/bases")
@@ -167,7 +204,9 @@ public class ExternalApiController {
                 throw new SecurityException("对外接口服务已关闭");
             }
             key = accessService.authenticateEmbed(request);
-            accessService.assertScope(key, scope);
+            if (scope != null) {
+                accessService.assertScope(key, scope);
+            }
             Long kb = requiresBase ? accessService.resolveKnowledgeBase(key, requestedKb) : null;
             Object data = body.run(key, kb);
             auditService.record(key, ApiCallAudit.CHANNEL_REST, method, kb, 200, System.currentTimeMillis() - start, null, params, data, ExternalAccessService.embedTokenOf(request));

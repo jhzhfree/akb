@@ -6,20 +6,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.Collections;
 import java.util.Map;
 import com.jh.knowledgeos.domain.QueryTraceRecord;
 import com.jh.knowledgeos.mapper.TraceMapper;
+import com.jh.knowledgeos.domain.ApiKey;
+import com.jh.knowledgeos.service.ApiKeyService;
+import com.jh.knowledgeos.service.ExternalKnowledgeFacade;
+import com.jh.knowledgeos.service.PlatformEventPublisher;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.mock.mockito.SpyBean;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MySQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.doReturn;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
 @SpringBootTest
+@AutoConfigureMockMvc
 @Testcontainers
 public class DatabaseMigrationIT {
 
@@ -100,6 +115,51 @@ public class DatabaseMigrationIT {
         assertNotNull(stored);
         assertEquals("TRACE_IT_001", String.valueOf(stored.get("traceId")));
         assertEquals("none", String.valueOf(stored.get("modelName")));
+    }
+
+    @Autowired
+    private MockMvc mvc;
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @Autowired
+    private ApiKeyService keys;
+
+    @SpyBean
+    private ExternalKnowledgeFacade knowledge;
+
+    @Test
+    void fixedLibraryConnectionAndSearchUseThePersistedKeyAndStableId() throws Exception {
+        String code = "KB_OFFICE_PHASE1";
+        jdbc.update("INSERT INTO t_knowledge_base(base_code,name,status,visibility) VALUES(?,?,?,?)",
+            code, "Office procurement", "ACTIVE", "PRIVATE");
+        Long base = jdbc.queryForObject("SELECT id FROM t_knowledge_base WHERE base_code=?", Long.class, code);
+        Map<String, Object> credential = keys.create("Octop release smoke", base,
+            Collections.singletonList(ApiKey.SCOPE_READ), 60, null, null);
+        String secret = (String) credential.get("secret");
+        doReturn(Collections.singletonMap("candidates",
+            Collections.singletonList(Collections.singletonMap("content", "Office procurement policy"))))
+            .when(knowledge).search(any(ApiKey.class), eq(base), eq("purchase"), eq(5),
+                isNull(), eq(PlatformEventPublisher.SOURCE_REST));
+
+        mvc.perform(get("/api/v1/external/connection").header("X-API-Key", secret))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data.connected").value(true));
+        mvc.perform(get("/api/v1/external/bases").header("X-API-Key", secret))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.data[0].knowledgeBaseId").value(code))
+            .andExpect(jsonPath("$.data.length()").value(1));
+        String path = "/api/v1/external/kb/retrievals";
+        String query = "{\"knowledgeBaseId\":\"" + code + "\",\"question\":\"purchase\",\"topK\":5}";
+        mvc.perform(post(path).header("X-API-Key", secret).header("X-Knowledge-Base-Id", code)
+                .contentType("application/json").content(query))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.data.chunks[0].content").value("Office procurement policy"));
+        mvc.perform(post(path).header("X-API-Key", secret).contentType("application/json")
+                .content(query.replace(code, "KB_UNRELATED")))
+            .andExpect(status().isForbidden());
+        mvc.perform(post(path).header("X-API-Key", secret).contentType("application/json")
+                .header("X-Octop-Identity", "unsupported").content(query))
+            .andExpect(status().isUnauthorized());
     }
 
     private boolean tableExists(Statement st, String table) throws Exception {

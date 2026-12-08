@@ -58,6 +58,15 @@ public class ExternalKnowledgeFacade {
         return rows;
     }
 
+    public Long visibleBaseId(Long boundKb, String code) {
+        for (Map<String, Object> row : bases(boundKb)) {
+            if (code.equals(row.get("knowledgeBaseId"))) {
+                return (Long) row.get("id");
+            }
+        }
+        throw new SecurityException("当前凭证无权访问指定知识库");
+    }
+
     /**
      * Query on behalf of an external credential.
      *
@@ -309,6 +318,7 @@ public class ExternalKnowledgeFacade {
         Map<String, Object> row = new LinkedHashMap<String, Object>();
         row.put("id", base.getId());
         row.put("baseCode", base.getBaseCode());
+        row.put("knowledgeBaseId", base.getBaseCode());
         row.put("name", base.getName());
         row.put("description", base.getDescription());
         row.put("status", base.getStatus());
