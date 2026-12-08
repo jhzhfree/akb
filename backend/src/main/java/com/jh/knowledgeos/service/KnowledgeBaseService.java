@@ -64,6 +64,10 @@ public class KnowledgeBaseService {
         return id == null ? null : mapper.getKnowledgeBase(id);
     }
 
+    KnowledgeBase getUnarchivedByCode(String code) {
+        return mapper.getUnarchivedKnowledgeBaseByCode(code);
+    }
+
     public KnowledgeBase create(String name, String description, String visibility, Long ownerGroupId, User creator) {
         return create(name, description, visibility, ownerGroupId, null, null, creator);
     }

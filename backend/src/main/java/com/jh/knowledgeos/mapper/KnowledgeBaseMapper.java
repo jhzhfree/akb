@@ -24,6 +24,8 @@ public interface KnowledgeBaseMapper {
 
     KnowledgeBase getKnowledgeBase(@Param("id") Long id);
 
+    KnowledgeBase getUnarchivedKnowledgeBaseByCode(@Param("code") String code);
+
     int insertKnowledgeBase(KnowledgeBase base);
 
     int updateKnowledgeBaseStatus(@Param("id") Long id, @Param("status") String status);

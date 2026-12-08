@@ -74,10 +74,8 @@ public class OctopEmployeeController {
             if (header != null && !header.equals(baseCode)) {
                 throw new IllegalArgumentException("请求头与请求体的知识库 ID 不一致");
             }
-            Long baseId = visible(context).stream()
-                    .filter(row -> baseCode.equals(row.get("knowledgeBaseId")))
-                    .map(row -> (Long) row.get("id")).findFirst()
-                    .orElseThrow(() -> new SecurityException("当前员工无权检索指定知识库"));
+            Long baseId = facade.employeeBaseId(context.credential.getKnowledgeBaseId(), baseCode,
+                    base -> access.canRead(context.user, base));
             access.assertRead(baseId);
             Map<String, Object> query = new LinkedHashMap<String, Object>();
             query.put("knowledgeBaseId", baseId);

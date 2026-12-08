@@ -250,6 +250,18 @@ public class DatabaseMigrationIT {
         mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
                 .contentType("application/json").content(body.replace("KB_MINE", "KB_HIDDEN")))
                 .andExpect(status().isForbidden());
+        mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
+                .contentType("application/json").content(body.replace("KB_MINE", "KB_mine")))
+                .andExpect(status().isForbidden());
+        jdbc.update("UPDATE t_api_key SET knowledge_base_id=1 WHERE id=?", credential.get("id"));
+        mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
+                .contentType("application/json").content(body))
+                .andExpect(status().isForbidden());
+        jdbc.update("UPDATE t_api_key SET knowledge_base_id=NULL WHERE id=?", credential.get("id"));
+        jdbc.update("UPDATE t_knowledge_base SET status='ARCHIVED' WHERE base_code='KB_MINE'");
+        mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
+                .contentType("application/json").content(body))
+                .andExpect(status().isForbidden());
         jdbc.update("UPDATE t_user SET status='DISABLED' WHERE id=90101");
         mvc.perform(get(catalog).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42")))
                 .andExpect(status().isUnauthorized());

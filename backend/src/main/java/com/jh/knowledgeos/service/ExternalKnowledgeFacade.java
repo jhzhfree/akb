@@ -69,6 +69,15 @@ public class ExternalKnowledgeFacade {
         return rows;
     }
 
+    public Long employeeBaseId(Long boundKb, String code, Predicate<KnowledgeBase> visible) {
+        KnowledgeBase base = knowledgeBaseService.getUnarchivedByCode(code);
+        if (base == null || !code.equals(base.getBaseCode())
+                || (boundKb != null && !boundKb.equals(base.getId())) || !visible.test(base)) {
+            throw new SecurityException("当前员工无权检索指定知识库");
+        }
+        return base.getId();
+    }
+
     public Long visibleBaseId(Long boundKb, String code) {
         for (Map<String, Object> row : bases(boundKb)) {
             if (code.equals(row.get("knowledgeBaseId"))) {
