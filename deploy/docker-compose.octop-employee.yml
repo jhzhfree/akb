@@ -1,0 +1,22 @@
+services:
+  backend:
+    environment:
+      AKB_OCTOP_EMPLOYEE_ISSUER: ${AKB_OCTOP_EMPLOYEE_ISSUER:?Set the Octop employee issuer}
+      AKB_OCTOP_EMPLOYEE_AUDIENCE: ${AKB_OCTOP_EMPLOYEE_AUDIENCE:?Set the Octop employee audience}
+      AKB_OCTOP_EMPLOYEE_INSTANCE: ${AKB_OCTOP_EMPLOYEE_INSTANCE:?Set the Octop instance ID}
+      AKB_OCTOP_EMPLOYEE_KEY_CODE: ${AKB_OCTOP_EMPLOYEE_KEY_CODE:?Set the AKB employee credential code}
+      AKB_OCTOP_EMPLOYEE_PUBLIC_KEY_FILE: /run/akb-octop/public.pem
+      AKB_OCTOP_EMPLOYEE_LINKS_FILE: /run/akb-octop/links.json
+    volumes:
+      - type: bind
+        source: ${AKB_OCTOP_EMPLOYEE_PUBLIC_KEY_SOURCE:?Set the host path to the Octop public key}
+        target: /run/akb-octop/public.pem
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${AKB_OCTOP_EMPLOYEE_LINKS_SOURCE:?Set the host path to the employee bindings}
+        target: /run/akb-octop/links.json
+        read_only: true
+        bind:
+          create_host_path: false

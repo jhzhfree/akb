@@ -1212,6 +1212,8 @@ Octop 可通过 `GET /api/v1/external/connection` 核验服务凭证，再读取
 | `AKB_OCTOP_EMPLOYEE_PUBLIC_KEY_FILE` | Octop 签名密钥对应的 RSA PEM 公钥 |
 | `AKB_OCTOP_EMPLOYEE_LINKS_FILE` | 由部署管理员维护的一对一 JSON 映射，键为 Octop 用户 ID，值为 AKB 账号 ID |
 
+Docker 部署可在现有 Compose 配置后加载 `deploy/docker-compose.octop-employee.yml`。在部署的环境文件填写上表前两行列出的四个值，并用 `AKB_OCTOP_EMPLOYEE_PUBLIC_KEY_SOURCE` 和 `AKB_OCTOP_EMPLOYEE_LINKS_SOURCE` 指定宿主机上的绝对路径。附加配置把两个文件以只读方式挂载到后端容器并设置对应的 `*_FILE` 变量。先用 `docker compose ... config --quiet` 检查合并结果，更新人员映射后用相同的文件组合重新创建 `backend`。Octop 签名私钥保留在 Octop。
+
 `GET /api/v1/external/employee/bases` 返回当前员工可见的库、稳定 ID、名称和描述。
 `POST /api/v1/external/employee/retrievals` 使用同一协议检索指定库。每次请求需要
 `X-API-Key` 和独立的 `X-Octop-Identity` 短期断言，且只能访问该员工现时获准的范围。

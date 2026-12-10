@@ -28,6 +28,16 @@ EMBEDDING_DIM=768
 ./uninstall.sh        # 停止并删除数据卷（不可恢复）
 ```
 
+### 接入 Octop 员工知识库
+
+在 `.env` 配置 `AKB_OCTOP_EMPLOYEE_ISSUER`、`AKB_OCTOP_EMPLOYEE_AUDIENCE`、`AKB_OCTOP_EMPLOYEE_INSTANCE`、`AKB_OCTOP_EMPLOYEE_KEY_CODE`，并填写 `AKB_OCTOP_EMPLOYEE_PUBLIC_KEY_SOURCE` 与 `AKB_OCTOP_EMPLOYEE_LINKS_SOURCE` 为宿主机的绝对文件路径。公钥使用 RSA PEM，映射文件为 Octop 用户 ID 到 AKB 账号 ID 的一对一 JSON 对象。维护期间使用同一 Compose 文件组合。
+
+```bash
+export COMPOSE_FILE=docker-compose.yml:docker-compose.octop-employee.yml
+docker compose config --quiet
+./start.sh
+```
+
 ## 三、默认访问地址
 
 | 服务 | 地址 | 说明 |
