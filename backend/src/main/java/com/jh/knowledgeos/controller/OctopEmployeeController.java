@@ -99,7 +99,8 @@ public class OctopEmployeeController {
         if (!external.isEnabled()) {
             throw new SecurityException("对外接口服务已关闭");
         }
-        return identity.authenticate(request.getHeader("X-API-Key"), request.getHeader("X-Octop-Identity"));
+        return identity.authenticate(request.getHeader("X-API-Key"), request.getHeader("X-Octop-Identity"),
+                request.getHeader("X-QwenPaw-Identity"));
     }
 
     private List<Map<String, Object>> visible(Context context) {

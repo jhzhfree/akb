@@ -1220,3 +1220,22 @@ Docker 部署可在现有 Compose 配置后加载 `deploy/docker-compose.octop-e
 AKB 从已验证员工账号解析权限标签。修改人员映射后重启加载，停用 AKB 账号或撤销库权限对后续请求生效。
 检索使用精确的稳定库 ID 定位目标，按当前员工权限和 API Key 绑定范围复核。归档、未授权及大小写不匹配的库 ID 返回相同的拒绝状态。
 `V48` 持久化断言使用记录，防止跨进程重放。原有固定库调用继续使用原服务凭证及原路径。
+
+### QwenPaw 员工委托
+
+同一套 AKB 可同时服务 Octop 和 QwenPaw。为 QwenPaw 发放独立的 `EMPLOYEE_READ` API Key，用 `AKB_QWENPAW_EMPLOYEE_TRUST_FILE` 指定信任配置。
+
+```json
+{
+  "issuer": "https://hub.example.org/identity",
+  "audience": "akb-qwenpaw",
+  "instance": "qwenpaw-production",
+  "keyCode": "AK_QWENPAW_EXAMPLE",
+  "publicKeyFile": "/run/akb-qwenpaw/public.pem",
+  "linksFile": "/run/akb-qwenpaw/links.json"
+}
+```
+
+账号映射为 JSON 对象，键是由 Hub 签发的 32 位小写十六进制用户 ID，值是已存在的 AKB 员工账号 ID。目录和检索使用 `/api/v1/external/employee/bases` 和 `/api/v1/external/employee/retrievals`，请求带 `X-API-Key` 与短期 `X-QwenPaw-Identity`。AKB 按发行方、受众、实例、专用凭据、员工账号状态和当前知识 ACL 复核。两种员工断言分别绑定各自的凭据、实例和签名公钥。
+
+Compose 部署可追加 `deploy/docker-compose.qwenpaw-employee.yml`，并把 `AKB_QWENPAW_EMPLOYEE_TRUST_SOURCE` 指向存放 `trust.json`、RSA 公钥和账号映射的宿主机目录。附加配置只挂载到后端服务，可与 Octop 的附加配置同时使用。修改账号映射后重新启动 AKB 后端，使新的映射生效。

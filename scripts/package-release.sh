@@ -61,6 +61,7 @@ mkdir -p "$PKG/images" "$PKG/monitoring"
 
 cp deploy/docker-compose.release.yml "$PKG/docker-compose.yml"
 cp deploy/docker-compose.octop-employee.yml "$PKG/docker-compose.octop-employee.yml"
+cp deploy/docker-compose.qwenpaw-employee.yml "$PKG/docker-compose.qwenpaw-employee.yml"
 cp .env.production.example          "$PKG/.env.example"
 cp -r monitoring/.                  "$PKG/monitoring/"
 cp deploy/package/README.md         "$PKG/README.md"

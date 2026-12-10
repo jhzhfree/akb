@@ -1,0 +1,11 @@
+services:
+  backend:
+    environment:
+      AKB_QWENPAW_EMPLOYEE_TRUST_FILE: /run/akb-qwenpaw/trust.json
+    volumes:
+      - type: bind
+        source: ${AKB_QWENPAW_EMPLOYEE_TRUST_SOURCE:?Set the host directory for QwenPaw trust}
+        target: /run/akb-qwenpaw
+        read_only: true
+        bind:
+          create_host_path: false

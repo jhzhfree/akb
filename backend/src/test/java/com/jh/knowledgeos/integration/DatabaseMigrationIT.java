@@ -58,6 +58,8 @@ public class DatabaseMigrationIT {
         MySQLContainer<>("mysql:8.0.36").withDatabaseName("knowledge_os").withUsername("knowledge").withPassword("knowledge123");
 
     private static final KeyPair employeeKey = employeeKey();
+    private static final KeyPair qwenpawKey = employeeKey();
+    private static final String QWENPAW_USER = "76a5df4a1dad4ae598fffd2f94ef3812";
 
     private static KeyPair employeeKey() {
         try {
@@ -85,6 +87,22 @@ public class DatabaseMigrationIT {
         registry.add("AKB_OCTOP_EMPLOYEE_KEY_CODE", () -> "AK_EMPLOYEE_SMOKE");
         registry.add("AKB_OCTOP_EMPLOYEE_PUBLIC_KEY_FILE", publicKey::toString);
         registry.add("AKB_OCTOP_EMPLOYEE_LINKS_FILE", links::toString);
+        Path qwenpawKeyFile = Files.createTempFile("akb-qwenpaw-test", ".pem");
+        Path qwenpawLinks = Files.createTempFile("akb-qwenpaw-test", ".json");
+        Path qwenpawTrust = Files.createTempFile("akb-qwenpaw-trust", ".json");
+        qwenpawKeyFile.toFile().deleteOnExit();
+        qwenpawLinks.toFile().deleteOnExit();
+        qwenpawTrust.toFile().deleteOnExit();
+        String qwenpawPem = "-----BEGIN PUBLIC KEY-----\n" + Base64.getEncoder().encodeToString(
+                qwenpawKey.getPublic().getEncoded()) + "\n-----END PUBLIC KEY-----";
+        Files.write(qwenpawKeyFile, qwenpawPem.getBytes(StandardCharsets.US_ASCII));
+        Files.write(qwenpawLinks, ("{\"" + QWENPAW_USER + "\":90101}").getBytes(StandardCharsets.US_ASCII));
+        com.fasterxml.jackson.databind.ObjectMapper trustMapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        trustMapper.writeValue(qwenpawTrust.toFile(), trustMapper.createObjectNode()
+                .put("issuer", "https://qwenpaw.example/identity").put("audience", "akb-employee")
+                .put("instance", "test-qwenpaw").put("keyCode", "AK_QWENPAW_SMOKE")
+                .put("publicKeyFile", qwenpawKeyFile.toString()).put("linksFile", qwenpawLinks.toString()));
+        registry.add("AKB_QWENPAW_EMPLOYEE_TRUST_FILE", qwenpawTrust::toString);
         registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
         registry.add("spring.datasource.username", MYSQL::getUsername);
         registry.add("spring.datasource.password", MYSQL::getPassword);
@@ -207,13 +225,18 @@ public class DatabaseMigrationIT {
     private KnowledgeService retrieval;
 
     private static String assertion(String subject) throws Exception {
+        return assertion(subject, false);
+    }
+
+    private static String assertion(String subject, boolean qwenpaw) throws Exception {
         long now = System.currentTimeMillis();
         SignedJWT signed = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), new JWTClaimsSet.Builder()
-                .issuer("https://octop.example").audience("akb-employee").subject(subject)
-                .claim("agent_id", "procurement").claim("octop_instance_id", "test-octop")
+                .issuer(qwenpaw ? "https://qwenpaw.example/identity" : "https://octop.example")
+                .audience("akb-employee").subject(subject).claim("agent_id", "procurement")
+                .claim(qwenpaw ? "qwenpaw_instance_id" : "octop_instance_id", qwenpaw ? "test-qwenpaw" : "test-octop")
                 .issueTime(new Date(now)).expirationTime(new Date(now + 60_000))
                 .jwtID(UUID.randomUUID().toString().replace("-", "")).build());
-        signed.sign(new RSASSASigner((RSAPrivateKey) employeeKey.getPrivate()));
+        signed.sign(new RSASSASigner((RSAPrivateKey) (qwenpaw ? qwenpawKey : employeeKey).getPrivate()));
         return signed.serialize();
     }
 
@@ -246,6 +269,24 @@ public class DatabaseMigrationIT {
         String body = "{\"knowledgeBaseId\":\"KB_MINE\",\"question\":\"采购\",\"topK\":3}";
         mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
                 .contentType("application/json").content(body))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.chunks[0].content").value("Allowed policy"));
+        Map<String, Object> qwenpawCredential = keys.create("QwenPaw employee smoke", null,
+                Collections.singletonList(ApiKey.SCOPE_EMPLOYEE_READ), 60, null, null);
+        jdbc.update("UPDATE t_api_key SET key_code='AK_QWENPAW_SMOKE' WHERE id=?", qwenpawCredential.get("id"));
+        String qwenpawSecret = (String) qwenpawCredential.get("secret");
+        String qwenpawAssertion = assertion(QWENPAW_USER, true);
+        mvc.perform(get(catalog).header("X-API-Key", secret).header("X-QwenPaw-Identity", qwenpawAssertion))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(catalog).header("X-API-Key", qwenpawSecret).header("X-Octop-Identity", first)
+                .header("X-QwenPaw-Identity", qwenpawAssertion)).andExpect(status().isUnauthorized());
+        mvc.perform(get(catalog).header("X-API-Key", qwenpawSecret).header("X-QwenPaw-Identity", qwenpawAssertion))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.knowledgeBaseId=='KB_MINE')]").isNotEmpty())
+                .andExpect(jsonPath("$.data[?(@.knowledgeBaseId=='KB_HIDDEN')]").isEmpty());
+        mvc.perform(get(catalog).header("X-API-Key", qwenpawSecret).header("X-QwenPaw-Identity", qwenpawAssertion))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(post(search).header("X-API-Key", qwenpawSecret)
+                .header("X-QwenPaw-Identity", assertion(QWENPAW_USER, true)).contentType("application/json").content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.chunks[0].content").value("Allowed policy"));
         mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
                 .contentType("application/json").content(body.replace("KB_MINE", "KB_HIDDEN")))

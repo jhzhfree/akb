@@ -72,6 +72,7 @@ public class ExternalAccessService {
 
     private void rejectUnsupportedDelegation(HttpServletRequest request) {
         if (request.getHeader("X-Octop-Identity") != null
+                || request.getHeader("X-QwenPaw-Identity") != null
                 || request.getHeader("X-AKB-Workload-Assertion") != null) {
             throw new UnauthorizedException("当前版本不支持此身份断言，请使用支持委托认证的接口版本");
         }
