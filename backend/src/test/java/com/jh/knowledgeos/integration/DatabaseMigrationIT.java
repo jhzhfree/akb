@@ -311,6 +311,10 @@ public class DatabaseMigrationIT {
                 .andExpect(jsonPath("$.data.chunks[1].truncated").value(true));
         mvc.perform(post(search).param("view", "excerpt").header("X-API-Key", qwenpawSecret)
                 .header("X-QwenPaw-Identity", assertion(QWENPAW_USER, true)).contentType("application/json")
+                .content(body.replace("\"topK\":3", "\"topK\":1")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.data.chunks.length()").value(1));
+        mvc.perform(post(search).param("view", "excerpt").header("X-API-Key", qwenpawSecret)
+                .header("X-QwenPaw-Identity", assertion(QWENPAW_USER, true)).contentType("application/json")
                 .content(body.replace("KB_MINE", "KB_HIDDEN"))).andExpect(status().isForbidden());
         mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
                 .contentType("application/json").content(body.replace("KB_MINE", "KB_HIDDEN")))

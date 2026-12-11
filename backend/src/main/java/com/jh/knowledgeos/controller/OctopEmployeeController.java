@@ -30,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/v1/external/employee")
 public class OctopEmployeeController {
+    private static final int MAX_EXCERPTS = 5;
     private final OctopEmployeeIdentity identity;
     private final KnowledgeBaseAccessService access;
     private final ExternalKnowledgeFacade facade;
@@ -83,10 +84,13 @@ public class OctopEmployeeController {
             Long baseId = facade.employeeBaseId(context.credential.getKnowledgeBaseId(), baseCode,
                     base -> access.canRead(context.user, base));
             access.assertRead(baseId);
+            int topK = ExternalKnowledgeFacade.effectiveTopK(body.getTopK());
+            boolean excerptView = "excerpt".equals(view);
+            if (excerptView) topK = Math.min(topK, MAX_EXCERPTS);
             Map<String, Object> query = new LinkedHashMap<String, Object>();
             query.put("knowledgeBaseId", baseId);
             query.put("query", body.getQuestion());
-            query.put("topK", ExternalKnowledgeFacade.effectiveTopK(body.getTopK()));
+            query.put("topK", topK);
             query.put("permissionTags", acl.resolveVerifiedEmployee(context.user));
             query.put("generate", false);
             query.put("source", PlatformEventPublisher.SOURCE_REST);
@@ -95,14 +99,14 @@ public class OctopEmployeeController {
                 throw new IllegalStateException("检索服务未返回片段列表");
             }
             record(context, "POST /employee/retrievals", baseId, started);
-            Object visibleChunks = "excerpt".equals(view) ? excerpts((List<?>) chunks) : chunks;
+            Object visibleChunks = excerptView ? excerpts((List<?>) chunks, topK) : chunks;
             return ApiResponse.ok(Collections.singletonMap("chunks", visibleChunks));
         } finally {
             AuthContext.clear();
         }
     }
 
-    private static List<Map<String, Object>> excerpts(List<?> chunks) {
+    private static List<Map<String, Object>> excerpts(List<?> chunks, int limit) {
         List<Map<String, Object>> result = new ArrayList<>();
         for (Object item : chunks) {
             if (!(item instanceof Map)) continue;
@@ -122,7 +126,7 @@ public class OctopEmployeeController {
                 if (page instanceof Integer && (Integer) page > 0) excerpt.put("page_no", page);
             }
             result.add(excerpt);
-            if (result.size() == 5) break;
+            if (result.size() == limit) break;
         }
         return result;
     }
