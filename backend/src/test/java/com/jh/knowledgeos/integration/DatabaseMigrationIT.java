@@ -7,6 +7,8 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.Collections;
+import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.Base64;
 import java.util.Date;
 import java.util.UUID;
@@ -262,8 +264,18 @@ public class DatabaseMigrationIT {
         mvc.perform(get("/api/v1/external/bases").header("X-API-Key", secret))
                 .andExpect(status().isForbidden());
 
-        doReturn(Collections.singletonMap("candidates",
-                Collections.singletonList(Collections.singletonMap("content", "Allowed policy"))))
+        Map<String, Object> candidate = new LinkedHashMap<>();
+        candidate.put("content", "Allowed policy");
+        candidate.put("title", "Purchasing handbook");
+        Map<String, Object> source = new LinkedHashMap<>();
+        source.put("source_name", "Procurement office");
+        source.put("page_no", 7);
+        source.put("source_uri", "internal-storage://restricted");
+        source.put("permission_tags", Collections.singletonList("internal"));
+        candidate.put("metadata", source);
+        String longText = String.join("", Collections.nCopies(1200, "文"));
+        doReturn(Collections.singletonMap("candidates", Arrays.asList(candidate,
+                Collections.singletonMap("content", longText + "字"))))
                 .when(retrieval).retrieve(anyMap());
         String search = "/api/v1/external/employee/retrievals";
         String body = "{\"knowledgeBaseId\":\"KB_MINE\",\"question\":\"采购\",\"topK\":3}";
@@ -288,6 +300,18 @@ public class DatabaseMigrationIT {
         mvc.perform(post(search).header("X-API-Key", qwenpawSecret)
                 .header("X-QwenPaw-Identity", assertion(QWENPAW_USER, true)).contentType("application/json").content(body))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.chunks[0].content").value("Allowed policy"));
+        mvc.perform(post(search).param("view", "excerpt").header("X-API-Key", qwenpawSecret)
+                .header("X-QwenPaw-Identity", assertion(QWENPAW_USER, true)).contentType("application/json").content(body))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.chunks[0].title").value("Purchasing handbook"))
+                .andExpect(jsonPath("$.data.chunks[0].source_name").value("Procurement office"))
+                .andExpect(jsonPath("$.data.chunks[0].page_no").value(7))
+                .andExpect(jsonPath("$.data.chunks[0].metadata").doesNotExist())
+                .andExpect(jsonPath("$.data.chunks[1].content").value(longText))
+                .andExpect(jsonPath("$.data.chunks[1].truncated").value(true));
+        mvc.perform(post(search).param("view", "excerpt").header("X-API-Key", qwenpawSecret)
+                .header("X-QwenPaw-Identity", assertion(QWENPAW_USER, true)).contentType("application/json")
+                .content(body.replace("KB_MINE", "KB_HIDDEN"))).andExpect(status().isForbidden());
         mvc.perform(post(search).header("X-API-Key", secret).header("X-Octop-Identity", assertion("42"))
                 .contentType("application/json").content(body.replace("KB_MINE", "KB_HIDDEN")))
                 .andExpect(status().isForbidden());

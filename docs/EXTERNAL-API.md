@@ -1238,4 +1238,6 @@ AKB 从已验证员工账号解析权限标签。修改人员映射后重启加�
 
 账号映射为 JSON 对象，键是由 Hub 签发的 32 位小写十六进制用户 ID，值是已存在的 AKB 员工账号 ID。目录和检索使用 `/api/v1/external/employee/bases` 和 `/api/v1/external/employee/retrievals`，请求带 `X-API-Key` 与短期 `X-QwenPaw-Identity`。AKB 按发行方、受众、实例、专用凭据、员工账号状态和当前知识 ACL 复核。两种员工断言分别绑定各自的凭据、实例和签名公钥。
 
+员工检索可选 `POST /api/v1/external/employee/retrievals?view=excerpt`。在身份和知识库授权校验之后，AKB 最多返回五条摘录，每条包含 `content` 和 `truncated`，可附带 `title`、`source_name` 和正整数 `page_no`。正文限 1200 个 Unicode 码点，标题和来源名各限 200 个码点。来源 URI、内部权限标签和检索元数据留在原接口边界。省略 `view` 时沿用旧版原始片段响应。
+
 Compose 部署可追加 `deploy/docker-compose.qwenpaw-employee.yml`，并把 `AKB_QWENPAW_EMPLOYEE_TRUST_SOURCE` 指向存放 `trust.json`、RSA 公钥和账号映射的宿主机目录。附加配置只挂载到后端服务，可与 Octop 的附加配置同时使用。修改账号映射后重新启动 AKB 后端，使新的映射生效。

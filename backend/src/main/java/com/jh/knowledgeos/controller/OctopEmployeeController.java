@@ -13,6 +13,7 @@ import com.jh.knowledgeos.service.KnowledgeService;
 import com.jh.knowledgeos.service.OctopEmployeeIdentity;
 import com.jh.knowledgeos.service.OctopEmployeeIdentity.Context;
 import com.jh.knowledgeos.service.PlatformEventPublisher;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -63,12 +65,16 @@ public class OctopEmployeeController {
     }
 
     @PostMapping("/retrievals")
-    public ApiResponse<Object> retrieve(HttpServletRequest request, @Valid @RequestBody ExternalRetrievalRequest body)
+    public ApiResponse<Object> retrieve(HttpServletRequest request, @Valid @RequestBody ExternalRetrievalRequest body,
+            @RequestParam(defaultValue = "raw") String view)
             throws Exception {
         Context context = authenticate(request);
         long started = System.currentTimeMillis();
         AuthContext.set(context.user);
         try {
+            if (!"raw".equals(view) && !"excerpt".equals(view)) {
+                throw new IllegalArgumentException("检索视图只能是 raw 或 excerpt");
+            }
             String baseCode = body.getKnowledgeBaseId();
             String header = request.getHeader("X-Knowledge-Base-Id");
             if (header != null && !header.equals(baseCode)) {
@@ -89,10 +95,47 @@ public class OctopEmployeeController {
                 throw new IllegalStateException("检索服务未返回片段列表");
             }
             record(context, "POST /employee/retrievals", baseId, started);
-            return ApiResponse.ok(Collections.singletonMap("chunks", chunks));
+            Object visibleChunks = "excerpt".equals(view) ? excerpts((List<?>) chunks) : chunks;
+            return ApiResponse.ok(Collections.singletonMap("chunks", visibleChunks));
         } finally {
             AuthContext.clear();
         }
+    }
+
+    private static List<Map<String, Object>> excerpts(List<?> chunks) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object item : chunks) {
+            if (!(item instanceof Map)) continue;
+            Map<?, ?> candidate = (Map<?, ?>) item;
+            Object rawContent = candidate.get("content");
+            if (!(rawContent instanceof String) || ((String) rawContent).trim().isEmpty()) continue;
+            String content = (String) rawContent;
+            Map<String, Object> excerpt = new LinkedHashMap<>();
+            excerpt.put("content", clip(content, 1200));
+            excerpt.put("truncated", content.codePointCount(0, content.length()) > 1200);
+            copyText(excerpt, "title", candidate.get("title"));
+            Object metadata = candidate.get("metadata");
+            if (metadata instanceof Map) {
+                Map<?, ?> source = (Map<?, ?>) metadata;
+                copyText(excerpt, "source_name", source.get("source_name"));
+                Object page = source.get("page_no");
+                if (page instanceof Integer && (Integer) page > 0) excerpt.put("page_no", page);
+            }
+            result.add(excerpt);
+            if (result.size() == 5) break;
+        }
+        return result;
+    }
+
+    private static void copyText(Map<String, Object> excerpt, String field, Object value) {
+        if (value instanceof String && !((String) value).trim().isEmpty()) {
+            excerpt.put(field, clip((String) value, 200));
+        }
+    }
+
+    private static String clip(String value, int maxCodePoints) {
+        int count = value.codePointCount(0, value.length());
+        return count <= maxCodePoints ? value : value.substring(0, value.offsetByCodePoints(0, maxCodePoints));
     }
 
     private Context authenticate(HttpServletRequest request) {
