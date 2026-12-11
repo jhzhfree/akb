@@ -270,6 +270,7 @@ public class DatabaseMigrationIT {
         Map<String, Object> source = new LinkedHashMap<>();
         source.put("source_name", "Procurement office");
         source.put("page_no", 7);
+        source.put("evidence_code", "EV_PURCHASING_07");
         source.put("source_uri", "internal-storage://restricted");
         source.put("permission_tags", Collections.singletonList("internal"));
         candidate.put("metadata", source);
@@ -306,6 +307,7 @@ public class DatabaseMigrationIT {
                 .andExpect(jsonPath("$.data.chunks[0].title").value("Purchasing handbook"))
                 .andExpect(jsonPath("$.data.chunks[0].source_name").value("Procurement office"))
                 .andExpect(jsonPath("$.data.chunks[0].page_no").value(7))
+                .andExpect(jsonPath("$.data.chunks[0].evidence_code").value("EV_PURCHASING_07"))
                 .andExpect(jsonPath("$.data.chunks[0].metadata").doesNotExist())
                 .andExpect(jsonPath("$.data.chunks[1].content").value(longText))
                 .andExpect(jsonPath("$.data.chunks[1].truncated").value(true));

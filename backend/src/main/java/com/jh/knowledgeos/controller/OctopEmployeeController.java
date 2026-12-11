@@ -18,6 +18,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import javax.servlet.http.HttpServletRequest;
 import javax.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -31,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/external/employee")
 public class OctopEmployeeController {
     private static final int MAX_EXCERPTS = 5;
+    private static final Pattern EVIDENCE_CODE = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}");
     private final OctopEmployeeIdentity identity;
     private final KnowledgeBaseAccessService access;
     private final ExternalKnowledgeFacade facade;
@@ -122,6 +124,10 @@ public class OctopEmployeeController {
             if (metadata instanceof Map) {
                 Map<?, ?> source = (Map<?, ?>) metadata;
                 copyText(excerpt, "source_name", source.get("source_name"));
+                Object evidence = source.get("evidence_code");
+                if (evidence instanceof String && EVIDENCE_CODE.matcher((String) evidence).matches()) {
+                    excerpt.put("evidence_code", evidence);
+                }
                 Object page = source.get("page_no");
                 if (page instanceof Integer && (Integer) page > 0) excerpt.put("page_no", page);
             }

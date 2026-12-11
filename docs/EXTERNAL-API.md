@@ -1242,4 +1242,6 @@ AKB 从已验证员工账号解析权限标签。修改人员映射后重启加�
 
 摘录模式使用请求体的 `topK`，默认 5，最大 5。该限制同时作用于传给检索服务的条数和最终返回的摘录，原始片段模式继续使用原先的条数规则。
 
+如果当前授权摘录有符合标识符格式的 `evidence_code`，AKB 可以返回该证据编号。编号用于对照和沟通，仍须通过调用方的知识访问权限校验才能读取原文。
+
 Compose 部署可追加 `deploy/docker-compose.qwenpaw-employee.yml`，并把 `AKB_QWENPAW_EMPLOYEE_TRUST_SOURCE` 指向存放 `trust.json`、RSA 公钥和账号映射的宿主机目录。附加配置只挂载到后端服务，可与 Octop 的附加配置同时使用。修改账号映射后重新启动 AKB 后端，使新的映射生效。
