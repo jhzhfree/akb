@@ -4,7 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Collections;
 import java.util.Arrays;
@@ -32,6 +34,7 @@ import com.jh.knowledgeos.service.ApiKeyService;
 import com.jh.knowledgeos.service.ExternalKnowledgeFacade;
 import com.jh.knowledgeos.service.PlatformEventPublisher;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -42,8 +45,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.MySQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.doReturn;
@@ -52,12 +53,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Testcontainers
 public class DatabaseMigrationIT {
 
-    @Container
-    static final MySQLContainer<?> MYSQL = new
-        MySQLContainer<>("mysql:8.0.36").withDatabaseName("knowledge_os").withUsername("knowledge").withPassword("knowledge123");
+    private static MySQLContainer<?> mysql;
 
     private static final KeyPair employeeKey = employeeKey();
     private static final KeyPair qwenpawKey = employeeKey();
@@ -74,7 +72,8 @@ public class DatabaseMigrationIT {
     }
 
     @DynamicPropertySource
-    static void databaseProperties(DynamicPropertyRegistry registry) throws java.io.IOException {
+    static void databaseProperties(DynamicPropertyRegistry registry) throws java.io.IOException, SQLException {
+        configureDatabase(registry);
         Path publicKey = Files.createTempFile("akb-employee-test", ".pem");
         Path links = Files.createTempFile("akb-employee-test", ".json");
         publicKey.toFile().deleteOnExit();
@@ -105,13 +104,48 @@ public class DatabaseMigrationIT {
                 .put("instance", "test-qwenpaw").put("keyCode", "AK_QWENPAW_SMOKE")
                 .put("publicKeyFile", qwenpawKeyFile.toString()).put("linksFile", qwenpawLinks.toString()));
         registry.add("AKB_QWENPAW_EMPLOYEE_TRUST_FILE", qwenpawTrust::toString);
-        registry.add("spring.datasource.url", MYSQL::getJdbcUrl);
-        registry.add("spring.datasource.username", MYSQL::getUsername);
-        registry.add("spring.datasource.password", MYSQL::getPassword);
         registry.add("spring.redis.host", () -> "127.0.0.1");
         registry.add("management.health.redis.enabled", () -> "false");
         registry.add("knowledge.ai-connect-timeout-ms", () -> "100");
         registry.add("knowledge.ai-read-timeout-ms", () -> "1000");
+    }
+
+    private static void configureDatabase(DynamicPropertyRegistry registry) throws SQLException {
+        String url = System.getenv("AKB_IT_MYSQL_URL");
+        if (url == null) {
+            mysql = new MySQLContainer<>("mysql:8.0.36")
+                .withDatabaseName("knowledge_os").withUsername("knowledge").withPassword("knowledge123");
+            mysql.start();
+            registry.add("spring.datasource.url", mysql::getJdbcUrl);
+            registry.add("spring.datasource.username", mysql::getUsername);
+            registry.add("spring.datasource.password", mysql::getPassword);
+            return;
+        }
+
+        String user = System.getenv("AKB_IT_MYSQL_USER");
+        String password = System.getenv("AKB_IT_MYSQL_PASSWORD");
+        if (!url.startsWith("jdbc:mysql://") || user == null || user.trim().isEmpty() || password == null) {
+            throw new IllegalArgumentException("Set an AKB integration MySQL JDBC URL, user and password.");
+        }
+        try (Connection connection = DriverManager.getConnection(url, user, password);
+            Statement statement = connection.createStatement();
+            ResultSet rows = statement.executeQuery(
+                "SELECT DATABASE(), "
+                + "(SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE())")) {
+            if (!rows.next() || rows.getString(1) == null || rows.getInt(2) != 0) {
+                throw new IllegalArgumentException("Use an empty MySQL database created for this AKB test run.");
+            }
+        }
+        registry.add("spring.datasource.url", () -> url);
+        registry.add("spring.datasource.username", () -> user);
+        registry.add("spring.datasource.password", () -> password);
+    }
+
+    @AfterAll
+    static void stopContainer() {
+        if (mysql != null) {
+            mysql.stop();
+        }
     }
 
     @Autowired

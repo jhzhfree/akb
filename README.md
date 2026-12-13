@@ -104,3 +104,14 @@ cd ../frontend
 npm ci
 npm run build
 ```
+
+也可复用验收环境中已启动的 MySQL。每次运行创建一个空测试库，为测试账号授予该库权限，然后设置以下变量。测试会检查库为空，再由 Flyway 创建表并执行员工授权、审计和检索回归。
+
+```bash
+export AKB_IT_MYSQL_URL='jdbc:mysql://127.0.0.1:3306/akb_identity_it?connectionTimeZone=UTC'
+export AKB_IT_MYSQL_USER=akb_test
+export AKB_IT_MYSQL_PASSWORD="$(< /run/secrets/akb-test-password)"
+mvn -f backend/pom.xml -Pintegration-test verify
+```
+
+验收结束后由测试环境维护者清理测试库。省略这些变量时，集成测试沿用 Testcontainers 自动启动和关闭 MySQL。
