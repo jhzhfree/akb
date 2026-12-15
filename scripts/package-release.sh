@@ -90,12 +90,14 @@ save_group() {
 
 save_group "$PKG/images/app-images.tar.gz" "${APP_IMAGES[@]}"
 if [ "$INCLUDE_MIDDLEWARE" = "1" ]; then
-  for image in "${MIDDLEWARE_IMAGES[@]}"; do
+  for index in "${!MIDDLEWARE_IMAGES[@]}"; do
+    image="${MIDDLEWARE_IMAGES[$index]}"
     if ! docker image inspect "$image" >/dev/null 2>&1; then
       docker pull "$image"
     fi
+    printf -v archive 'middleware-%02d.tar.gz' "$((index + 1))"
+    save_group "$PKG/images/$archive" "$image"
   done
-  save_group "$PKG/images/middleware-images.tar.gz" "${MIDDLEWARE_IMAGES[@]}"
 fi
 
 # ---------------------------------------------------------------- 4. 校验与归档
