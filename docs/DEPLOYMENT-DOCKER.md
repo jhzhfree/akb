@@ -472,7 +472,7 @@ IMAGE_PREFIX=192.168.22.6:5000/knowledge-os VERSION=1.1.0 \
 
 后端首次启动会通过 `AuthBootstrap` 创建管理员（`t_user` 为空时）：
 
-- 若设置了 `AUTH_BOOTSTRAP_ADMIN_PASSWORD`：使用该密码登录。
+- 若设置了 `AUTH_BOOTSTRAP_ADMIN_PASSWORD`，从受控部署配置取得初始密码并登录。启动日志仅记录账号和密码来源。
 - 若留空：随机生成 12 字节密码，**打印在 backend 启动日志的警告块里**。
 
 ```bash

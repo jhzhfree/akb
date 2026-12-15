@@ -70,7 +70,11 @@ public class AuthBootstrap implements ApplicationRunner {
         }
         log.warn("=================================================================");
         log.warn("已创建初始管理员账号：{}", properties.getBootstrapAdminUsername());
-        log.warn("初始密码：{}（{}）", password, generated ? "随机生成，请首次登录后立即修改" : "来自配置");
+        if (generated) {
+            log.warn("初始密码：{}（随机生成，请首次登录后立即修改）", password);
+        } else {
+            log.warn("初始密码由部署配置提供。");
+        }
         log.warn("=================================================================");
     }
 
