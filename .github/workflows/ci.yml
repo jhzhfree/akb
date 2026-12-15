@@ -80,13 +80,25 @@ jobs:
       - name: Boot full stack
         run: |
           cp .env.example .env
+          smoke_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$smoke_password"
+          printf '\nAUTH_BOOTSTRAP_ADMIN_PASSWORD=%s\n' "$smoke_password" >> .env
+          printf 'E2E_AUTH_PASSWORD=%s\n' "$smoke_password" >> "$GITHUB_ENV"
           docker compose up -d --build
       - name: Wait until ready
         run: ./scripts/wait-ready.sh
       - name: Black-box E2E
         env:
           E2E_REQUIRE_EXTERNAL_RETRIEVAL: "true"
-        run: python scripts/e2e-test.py
+        run: |
+          if ! python scripts/e2e-test.py > "$RUNNER_TEMP/akb-e2e.log" 2>&1; then
+            cat "$RUNNER_TEMP/akb-e2e.log"
+            diagnostic="$(tail -n 1 "$RUNNER_TEMP/akb-e2e.log" | cut -c1-400)"
+            diagnostic="${diagnostic//%/%25}"
+            echo "::error title=AKB release smoke::$diagnostic"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/akb-e2e.log"
       - name: Dump logs on failure
         if: failure()
         run: docker compose logs --no-color --tail=300
