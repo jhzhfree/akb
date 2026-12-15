@@ -357,7 +357,7 @@ load_policy + merge_override      场景模板 + 本次 override 合成策略
 
 ```python
 # hybrid.py rrf()  L575
-scores[doc_id] += weight / (k + rank)     # k = policy.fusion.rrfK
+scores[doc_id] += weight / (k + rank)  # k = policy.fusion.rrfK
 # 再 heapq.nlargest(top_k)，并保留 channelScores / channelRanks / matched_channels
 ```
 

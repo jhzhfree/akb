@@ -998,9 +998,9 @@ def replay(query_id: str):
 
 
 if __name__ == "__main__":
-    qid = ask("知识库如何做权限控制")                          # 默认格式
+    qid = ask("知识库如何做权限控制")  # 默认格式
     qid = ask("知识库如何做权限控制", answer_format="markdown")  # 正文 + 引用原文章节
-    qid = ask("知识库如何做权限控制", answer_format="html")      # 可直接嵌入页面的 HTML 片段
+    qid = ask("知识库如何做权限控制", answer_format="html")  # 可直接嵌入页面的 HTML 片段
     print("链路：", replay(qid)[:200])
 ```
 

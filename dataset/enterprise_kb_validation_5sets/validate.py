@@ -44,8 +44,9 @@ BASE = os.environ.get("BASE", "http://127.0.0.1:8080").rstrip("/")
 TOPK = int(os.environ.get("TOPK", "10"))
 TIMEOUT = int(os.environ.get("TIMEOUT", "300"))
 USER_ID = os.environ.get("USER_ID", "dataset-validation")
-PASSWORDS = [p for p in os.environ.get(
-    "ADMIN_PASSWORDS", "admin123,admin,knowledge123,Admin@123,kos123456").split(",") if p]
+PASSWORDS = [
+    p for p in os.environ.get("ADMIN_PASSWORDS", "admin123,admin,knowledge123,Admin@123,kos123456").split(",") if p
+]
 ALLOW_SESSION_INSERT = os.environ.get("ALLOW_SESSION_INSERT", "1") != "0"
 MYSQL_CONTAINER = os.environ.get("MYSQL_CONTAINER", "kos-dev-mysql")
 
@@ -57,10 +58,13 @@ DEFAULT_KB_IDS = {
     "漏洞库知识库": 10,
 }
 try:
-    KB_IDS = {str(k): int(v) for k, v in json.loads(os.environ["KB_ID_MAP"]).items()} \
-        if os.environ.get("KB_ID_MAP") else DEFAULT_KB_IDS
+    KB_IDS = (
+        {str(k): int(v) for k, v in json.loads(os.environ["KB_ID_MAP"]).items()}
+        if os.environ.get("KB_ID_MAP")
+        else DEFAULT_KB_IDS
+    )
 except (ValueError, TypeError):
-    sys.exit("KB_ID_MAP 不是合法的 {\"知识库名\": id} JSON")
+    sys.exit('KB_ID_MAP 不是合法的 {"知识库名": id} JSON')
 
 # 数据集文档 id -> 关键词，全部命中才算该证据被覆盖
 EVIDENCE_KEYWORDS = {
@@ -115,8 +119,7 @@ def console_token():
     """Return (token, how). Inserts a dev session only when login is impossible."""
     for password in PASSWORDS:
         try:
-            status, body = http_json("POST", BASE + "/api/auth/login",
-                                     {"username": "admin", "password": password})
+            status, body = http_json("POST", BASE + "/api/auth/login", {"username": "admin", "password": password})
         except (urllib.error.URLError, OSError):
             continue
         if status == 200 and body.get("success"):
@@ -130,14 +133,27 @@ def console_token():
         "'ACTIVE', 'kb-validation-script')" % token
     )
     try:
-        subprocess.run(["docker", "exec", MYSQL_CONTAINER, "mysql", "-uknowledge",
-                        "-pknowledge123", "knowledge_os", "-e", statement],
-                       capture_output=True, text=True, check=True, timeout=60)
+        subprocess.run(
+            [
+                "docker",
+                "exec",
+                MYSQL_CONTAINER,
+                "mysql",
+                "-uknowledge",
+                "-pknowledge123",
+                "knowledge_os",
+                "-e",
+                statement,
+            ],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=60,
+        )
     except (subprocess.SubprocessError, OSError):
         return None, "no-auth"
     # stderr, not stdout: --json output must stay parseable.
-    print("警告：登录失败，已通过 %s 直接插入临时会话（仅本地开发用）" % MYSQL_CONTAINER,
-          file=sys.stderr)
+    print("警告：登录失败，已通过 %s 直接插入临时会话（仅本地开发用）" % MYSQL_CONTAINER, file=sys.stderr)
     return token, "inserted-session"
 
 
@@ -167,16 +183,22 @@ def source_names(payload):
 def run_case(row, token):
     kb = KB_IDS.get(row["knowledge_base"])
     started = time.time()
-    status, body = http_json("POST", BASE + "/api/knowledge/query",
-                             {"knowledgeBaseId": kb, "query": row["question"],
-                              "topK": TOPK, "userId": USER_ID}, token=token)
+    status, body = http_json(
+        "POST",
+        BASE + "/api/knowledge/query",
+        {"knowledgeBaseId": kb, "query": row["question"], "topK": TOPK, "userId": USER_ID},
+        token=token,
+    )
     payload = body.get("data") if status == 200 else None
     payload = payload if isinstance(payload, dict) else {}
     answer = str(payload.get("answer") or payload.get("content") or "")
     blob = blob_of(payload) + " " + answer
 
-    missing = [code for code in (c.strip() for c in row["expected_evidence"].split(";"))
-               if code and not all(k in blob for k in EVIDENCE_KEYWORDS.get(code, [code]))]
+    missing = [
+        code
+        for code in (c.strip() for c in row["expected_evidence"].split(";"))
+        if code and not all(k in blob for k in EVIDENCE_KEYWORDS.get(code, [code]))
+    ]
     blocked = [m for m in BLOCKED_MARKERS if m in answer]
     behavior = row.get("expected_behavior") or ""
     behavior_missing = [k for k in BEHAVIOR_KEYWORDS.get(behavior, []) if k not in answer]
@@ -242,14 +264,21 @@ def main():
     else:
         for item in results:
             print("=" * 70)
-            print("库: %s (kb=%s) | %.1fs | HTTP %s" % (item["knowledgeBase"], item["kbId"],
-                                                       item["seconds"], item["status"]))
+            print(
+                "库: %s (kb=%s) | %.1fs | HTTP %s"
+                % (item["knowledgeBase"], item["kbId"], item["seconds"], item["status"])
+            )
             print("问: %s" % item["question"])
             print("期望证据: %s | 未覆盖: %s" % (item["expectedEvidence"], item["missingEvidence"] or "无"))
             print("期望行为: %s | 缺失关键词: %s" % (item["expectedBehavior"], item["behaviorMissing"] or "无"))
-            print("引用校验: %s%s%s" % (item["gates"] or "无",
-                                   "  <-- 结论被拦截" if item["blocked"] else "",
-                                   "  (含知识缺口声明，gate 放行)" if item["insufficientNote"] else ""))
+            print(
+                "引用校验: %s%s%s"
+                % (
+                    item["gates"] or "无",
+                    "  <-- 结论被拦截" if item["blocked"] else "",
+                    "  (含知识缺口声明，gate 放行)" if item["insufficientNote"] else "",
+                )
+            )
             print("答(节选): %s" % item["answerExcerpt"])
             print("引用来源: %s" % item["sources"])
             print("判定: %s" % ("PASS" if item["passed"] else "FAIL"))
