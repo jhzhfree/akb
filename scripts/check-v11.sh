@@ -3,56 +3,56 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-echo '[1/44] Python syntax'
+echo '[1/52] Python syntax'
 python -m compileall -q ai-service/app ai-service/tests scripts
 
-echo '[2/44] AI pipeline smoke test'
+echo '[2/52] AI pipeline smoke test'
 (cd ai-service && python -m pytest -q tests/test_v11_pipeline.py tests/test_query_policy.py)
 
-echo '[3/44] Governance / reranker / graph fallback'
+echo '[3/52] Governance / reranker / graph fallback'
 (cd ai-service && PYTHONPATH=. python tests/test_v11_governance.py)
 
-echo '[4/44] Intelligent adjudication'
+echo '[4/52] Intelligent adjudication'
 (cd ai-service && PYTHONPATH=. python tests/test_adjudication.py)
 
-echo '[5/44] AI API contract'
+echo '[5/52] AI API contract'
 (cd ai-service && PYTHONPATH=. python tests/test_api_contract.py)
 
-echo '[6/44] Performance regression'
+echo '[6/52] Performance regression'
 (cd ai-service && PYTHONPATH=. python tests/test_performance_regression.py)
 
-echo '[7/44] Elasticsearch + Milvus contract'
+echo '[7/52] Elasticsearch + Milvus contract'
 (cd ai-service && PYTHONPATH=. python tests/test_dual_retrieval.py)
 
-echo '[8/44] Transactional Outbox / version contract'
+echo '[8/52] Transactional Outbox / version contract'
 (cd ai-service && PYTHONPATH=. python tests/test_outbox_index_version.py)
 python scripts/check-outbox-contract.py
 
-echo '[9/44] Blue/green schema contract'
+echo '[9/52] Blue/green schema contract'
 (cd ai-service && python -m pytest -q --asyncio-mode=auto tests/test_blue_green_schema.py)
 
-echo '[10/44] Index operations / observability contract'
+echo '[10/52] Index operations / observability contract'
 python scripts/check-index-operations.py
 
-echo '[11/44] Authoritative snapshot / integrity contract'
+echo '[11/52] Authoritative snapshot / integrity contract'
 python scripts/check-authoritative-snapshot.py
 
-echo '[12/44] Index operations RBAC contract'
+echo '[12/52] Index operations RBAC contract'
 python scripts/check-ops-rbac.py
 
-echo '[13/44] Database / Flyway contract'
+echo '[13/52] Database / Flyway contract'
 python scripts/check-db-contract.py
 
-echo '[14/44] MyBatis mapper contract'
+echo '[14/52] MyBatis mapper contract'
 python scripts/check-mapper-contract.py
 
-echo '[15/44] Performance index contract'
+echo '[15/52] Performance index contract'
 python scripts/check-index-contract.py
 
-echo '[16/44] Configuration contract'
+echo '[16/52] Configuration contract'
 python scripts/check-config.py
 
-echo '[17/44] Flyway versions / XML structure'
+echo '[17/52] Flyway versions / XML structure'
 python - <<'PY'
 from pathlib import Path
 from xml.etree import ElementTree
@@ -65,126 +65,126 @@ assert versions and len(versions) == len(set(versions)), "Expected unique numeri
 print("migrations=", [name for _, name in sorted(migrations)])
 PY
 
-echo '[18/44] Java 8 forbidden API scan'
+echo '[18/52] Java 8 forbidden API scan'
 if grep -R -nE 'Map\.of\(|List\.of\(|Set\.of\(|\bvar\s+[A-Za-z_]' backend/src/main/java backend/src/test/java; then
   exit 1
 fi
 
-echo '[19/44] Code readability / documentation contract'
+echo '[19/52] Code readability / documentation contract'
 python scripts/check-code-quality.py
 
-echo '[20/44] Developer documentation contract'
+echo '[20/52] Developer documentation contract'
 python scripts/check-developer-docs.py
 
-echo '[21/44] Frontend TypeScript boundary'
+echo '[21/52] Frontend TypeScript boundary'
 python3 scripts/check-frontend-typescript.py
 true # covered by check-frontend-typescript.py
 
-echo '[22/44] RC API boundary checks'
-grep -q 'QueryRequest' backend/src/main/java/com/jh/knowledgeos/controller/KnowledgeController.java
+echo '[22/52] RC API boundary checks'
+grep -q 'QueryRequest' backend/src/main/java/com/jh/knowledgeos/controller/KnowledgeQueryController.java
 grep -q 'springdoc-openapi-ui' backend/pom.xml
 grep -q 'StartupDiagnostics' backend/src/main/java/com/jh/knowledgeos/config/StartupDiagnostics.java
 
-echo '[23/44] RC delivery files'
+echo '[23/52] RC delivery files'
 test -f deploy/docker-compose.prod.yml
 test -f .env.production.example
 test -f scripts/e2e-test.py
 test -f scripts/diagnose.sh
 test -f RC-FINAL.md
 
-echo '[24/44] Compose / operational delivery'
+echo '[24/52] Compose / operational delivery'
 python -c 'import yaml;[yaml.safe_load(open(p,encoding="utf-8")) for p in ["docker-compose.yml","deploy/docker-compose.prod.yml","monitoring/prometheus.yml","monitoring/alerts.yml","monitoring/grafana/provisioning/datasources/prometheus.yml","monitoring/grafana/provisioning/dashboards/llmkb.yml"]];print(" compose/monitoring yaml ok")'
 test -f monitoring/grafana/dashboards/llmkb-slo.json
 test -f DUAL-RETRIEVAL-ELASTICSEARCH-MILVUS.md
 test -f scripts/fault-injection-indexing.sh
 
-echo '[25/44] Maintainability refactor contract'
+echo '[25/52] Maintainability refactor contract'
 python3 scripts/check-maintainability-refactor.py
 
-echo '[26/44] Elasticsearch + Milvus migration contract'
+echo '[26/52] Elasticsearch + Milvus migration contract'
 python3 scripts/check-elasticsearch-milvus-migration.py
 
-echo '[27/44] Elasticsearch + Milvus release qualification contract'
+echo '[27/52] Elasticsearch + Milvus release qualification contract'
 (cd ai-service && PYTHONPATH=. python tests/test_release_qualification.py)
 python3 scripts/check-release-qualification.py
 
-echo '[28/44] Release Qualification P2 contract'
+echo '[28/52] Release Qualification P2 contract'
 python3 scripts/check-release-qualification-p2.py
 
-echo '[29/44] Production Readiness P3 contract'
+echo '[29/52] Production Readiness P3 contract'
 python3 scripts/check-production-readiness-p3.py
 
-echo '[30/44] Prototype TypeScript + ingestion observability round'
+echo '[30/52] Prototype TypeScript + ingestion observability round'
 python3 scripts/check-prototype-ts-ingestion-round.py
 
-echo '[31/44] Knowledge Detail Workspace contract'
+echo '[31/52] Knowledge Detail Workspace contract'
 python3 scripts/check-knowledge-detail-workspace.py
 
-echo '[32/44] Query History + Trace Workspace contract'
+echo '[32/52] Query History + Trace Workspace contract'
 python3 scripts/check-query-history-trace-round.py
 
-echo '[33/44] Knowledge Version + Evidence Traceability contract'
+echo '[33/52] Knowledge Version + Evidence Traceability contract'
 python3 scripts/check-version-evidence-round.py
 
-echo '[34/44] Evidence Viewer + cross navigation contract'
+echo '[34/52] Evidence Viewer + cross navigation contract'
 python3 scripts/check-evidence-viewer-navigation-round.py
 
-echo '[35/44] Query Trace visualization + candidate navigation'
+echo '[35/52] Query Trace visualization + candidate navigation'
 python3 scripts/check-query-trace-visualization-round.py
 
-echo '[36/44] Query Trace deep observability'
+echo '[36/52] Query Trace deep observability'
 python3 scripts/check-query-trace-deep-observability-round.py
 
-echo '[37/44] Authoritative ACL persistence + retrieval contract'
+echo '[37/52] Authoritative ACL persistence + retrieval contract'
 python3 scripts/check-authoritative-acl-round.py
 
-echo '[38/44] ACL Phase 2 identity + leakage contract'
+echo '[38/52] ACL Phase 2 identity + leakage contract'
 python3 scripts/check-acl-phase2.py
 
-echo '[39/44] ACL Phase 3 governance + propagation contract'
+echo '[39/52] ACL Phase 3 governance + propagation contract'
 python3 scripts/check-acl-phase3-governance.py
 
-echo '[40/44] ACL Phase 4 engineering closure'
+echo '[40/52] ACL Phase 4 engineering closure'
 python3 scripts/check-acl-phase4-engineering-closure.py
 
-echo '[41/44] ACL Phase 5 rebuild orchestrator + activation barrier'
+echo '[41/52] ACL Phase 5 rebuild orchestrator + activation barrier'
 python3 scripts/check-acl-phase5-orchestrator.py
 
-echo 'V1.1 Release Qualification static/smoke gates passed.'
-
-echo '[42/44] ACL Phase 6 machine leakage qualification'
+echo '[42/52] ACL Phase 6 machine leakage qualification'
 python3 scripts/check-acl-phase6-machine-qualification.py
 
-echo "[43/44] ACL Phase 7 authoritative manifest + generation barrier"
+echo "[43/52] ACL Phase 7 authoritative manifest + generation barrier"
 python3 scripts/check-acl-phase7-manifest-generation.py
 
 
-echo "[44/44] ACL Phase 8 Neo4j generation + three-engine barrier"
+echo "[44/52] ACL Phase 8 Neo4j generation + three-engine barrier"
 python3 scripts/check-acl-phase8-neo4j-generation.py
 
-echo "[45/45] ACL Phase 11 cross-source non-broadening ACL"
+echo "[45/52] ACL Phase 11 cross-source non-broadening ACL"
 python3 scripts/check-acl-phase11-cross-source.py
 
-echo "[46/51] ACL Phase 9 authoritative graph generation"
+echo "[46/52] ACL Phase 9 authoritative graph generation"
 python3 scripts/check-acl-phase9-graph-generation.py
 
-echo "[47/51] ACL Phase 10 graph ACL + GraphRAG"
+echo "[47/52] ACL Phase 10 graph ACL + GraphRAG"
 python3 scripts/check-acl-phase10.py
 
-echo "[48/51] ACL Phase 12 evidence-scoped facets"
+echo "[48/52] ACL Phase 12 evidence-scoped facets"
 python3 scripts/check-acl-phase12-facets.py
 
-echo "[49/51] ACL Phase 13 immutable evidence citations"
+echo "[49/52] ACL Phase 13 immutable evidence citations"
 python3 scripts/check-acl-phase13-evidence-citations.py
 
-echo "[50/51] ACL Phase 15/16 answer evidence gates"
+echo "[50/52] ACL Phase 15/16 answer evidence gates"
 python3 scripts/check-acl-phase15-answer-evidence.py
 python3 scripts/check-acl-phase16-structured-answer.py
 
-echo "[51/51] ACL Phase 17 unified answer qualification"
+echo "[51/52] ACL Phase 17 unified answer qualification"
 python3 scripts/check-acl-phase17-answer-qualification.py
 (cd ai-service && PYTHONPATH=. python tests/test_phase17_answer_qualification.py)
 
 echo "[52/52] ACL Phase 18 answer-quality operations"
 python3 scripts/check-acl-phase18-answer-quality-operations.py
 python3 scripts/check-phase19-okf-v02.py
+
+echo 'All 52 release qualification gates passed.'

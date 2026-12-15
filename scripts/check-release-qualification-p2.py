@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Static contract for Release Qualification P2/P3 assets."""
 
+import ast
 from pathlib import Path
 
 import yaml
@@ -22,6 +23,9 @@ for script in [
 ]:
     assert (ROOT / "scripts" / script).exists(), "missing " + script
 bench = (ROOT / "scripts/release-qualification-benchmark.py").read_text()
-assert "for start in range(0,args.documents,args.batch)" in bench
+batch_loop = ast.parse("range(0, args.documents, args.batch)", mode="eval").body
+assert any(
+    isinstance(node, ast.For) and ast.dump(node.iter) == ast.dump(batch_loop) for node in ast.walk(ast.parse(bench))
+), "Benchmark must index the fixture in configurable batches"
 assert "p99Ms" in bench
 print("Release Qualification P2 contract passed")

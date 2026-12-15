@@ -3,9 +3,10 @@
 ## 一、安装
 
 ```bash
-tar -xzf ai-knowledge-os-<VERSION>.tar.gz
-cd ai-knowledge-os-<VERSION>
-./install.sh          # 预检环境 + 加载镜像 + 生成 .env
+tar -xzf ai-knowledge-<VERSION>.tar.gz
+cd ai-knowledge-<VERSION>
+sha256sum --check SHA256SUMS
+./install.sh
 ```
 
 安装脚本会在当前目录生成 `.env`（源自 `.env.example`）。**上线前必须修改**其中所有
@@ -64,8 +65,9 @@ docker compose config --quiet
 
 - 数据全部存放在命名卷（`mysql_data`、`neo4j_data`、`milvus_data`、`elasticsearch_data` 等），
   项目名固定为 `knowledge-os`，`./stop.sh` 不会丢数据。
-- 升级：解压新版本包，在新目录执行 `./install.sh` 后 `./start.sh`；数据卷同名不会被重建，
-  请先按需备份。
+- 升级前备份数据卷及当前 `.env`。在新目录校验并执行 `./install.sh`，迁移配置后通过 `./start.sh --wait` 启动。原有 Compose 项目名和数据卷名保持一致。
+- 内置 Elasticsearch 以 `elastic` 用户在 Compose 私有网络提供服务。复用数据卷时填写该卷已有凭据，默认地址为 `http://elasticsearch:9200`。接入外部 Elasticsearch 时配置其 HTTPS 地址、账号及信任链。
+- MinIO 继续使用 `milvus_minio` 卷和同一版本。企业已有镜像仓库时，可以通过 `AKB_MINIO_IMAGE`、`AKB_ELASTICSEARCH_IMAGE` 指定兼容镜像，并在制包前验证拉取和启动。
 - 端口冲突：修改 `.env` 中的 `*_HTTP_PORT` 后重新 `./start.sh`。
 
 ## 六、常见问题

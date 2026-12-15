@@ -8,7 +8,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 if [ -f release.env ]; then
   set -a; . ./release.env; set +a
 fi
-export VERSION="${VERSION:-1.1.0}"
+export VERSION="${VERSION:-1.1.1}"
 export IMAGE_PREFIX="${IMAGE_PREFIX:-knowledge-os}"
 
 echo "[start] 启动 AI Knowledge OS ${VERSION}"

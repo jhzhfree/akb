@@ -30,6 +30,7 @@ import java.util.Map;
  * whole profile and stops tracking the template — partial overrides would make "why does this
  * library answer differently" unanswerable.</p>
  */
+/** Resolves and maintains the effective scenario configuration for a knowledge base. */
 @Service
 public class KbScenarioService {
 

@@ -10,8 +10,9 @@ for vue in (root / "src").rglob("*.vue"):
     text = vue.read_text()
     if "<script" in text:
         assert '<script setup lang="ts">' in text, str(vue) + " must use TypeScript"
-app = (root / "src/App.vue").read_text()
-assert "KnowledgeBaseDialog" in app and "IngestionLogPanel" not in app
-api = (root / "src/api/knowledge.ts").read_text()
-assert "getIngestionRuns" in api and "getKnowledgeBases" in api
+shell = (root / "src/WorkspaceShell.vue").read_text()
+assert "KnowledgeBaseDialog" in shell and "IngestionLogPanel" not in shell
+base = (root / "src/api/knowledge/base.ts").read_text()
+ingestion = (root / "src/useWorkspaceIngestion.ts").read_text()
+assert "getKnowledgeBases" in base and "getIngestionRuns" in ingestion
 print("frontend TypeScript contract passed")

@@ -108,9 +108,7 @@ class MilvusProvider:
     async def _collection_dimension(self, name: str) -> int | None:
         """Read the vector width of an existing collection, if it can be described."""
         try:
-            payload = await self._post(
-                "/v2/vectordb/collections/describe", {"collectionName": name}
-            )
+            payload = await self._post("/v2/vectordb/collections/describe", {"collectionName": name})
         except Exception as exc:
             logger.debug("Milvus describe failed for %s: %s", name, exc)
             return None
@@ -132,9 +130,7 @@ class MilvusProvider:
         works and one that fails with code 1804 for every batch.
         """
         try:
-            payload = await self._post(
-                "/v2/vectordb/collections/describe", {"collectionName": name}
-            )
+            payload = await self._post("/v2/vectordb/collections/describe", {"collectionName": name})
         except Exception as exc:
             logger.debug("Milvus describe failed for %s: %s", name, exc)
             return False
@@ -222,8 +218,9 @@ class MilvusProvider:
             total += len(rows)
         return {"provider": "milvus", "indexed": total}
 
-    async def rebuild_target(self, docs: list[dict[str, Any]], schema_version: str,
-                             knowledge_base_id: int | None = None) -> dict[str, Any]:
+    async def rebuild_target(
+        self, docs: list[dict[str, Any]], schema_version: str, knowledge_base_id: int | None = None
+    ) -> dict[str, Any]:
         target = self.schema_target(schema_version, knowledge_base_id)
         if target in await self.list_collections():
             await self._post("/v2/vectordb/collections/drop", {"collectionName": target})
@@ -363,7 +360,7 @@ class MilvusProvider:
             safe_type = str(object_type).replace('"', '"')
             clauses.append('object_type == "%s"' % safe_type)
         recallable = ", ".join('"%s"' % item for item in sorted(RETRIEVABLE_STATUSES))
-        clauses.append("(status in [%s] or status == \"\")" % recallable)
+        clauses.append('(status in [%s] or status == "")' % recallable)
         # tags is None: caller is unrestricted (platform admin / auth off) → no ACL clause,
         # otherwise restricted knowledge (e.g. the ops knowledge base) would never be recalled.
         if tags is not None:

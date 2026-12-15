@@ -14,6 +14,7 @@ import java.util.Map;
 import com.jh.knowledgeos.service.AclContextResolver;
 import com.jh.knowledgeos.service.EntityGovernanceService;
 
+/** Exposes entity review, alias, and merge operations. */
 @RestController
 @RequestMapping("/api/knowledge")
 @CrossOrigin

@@ -9,7 +9,7 @@ die() { printf '[install][ERROR] %s\n' "$*" >&2; exit 1; }
 if [ -f release.env ]; then
   set -a; . ./release.env; set +a
 fi
-VERSION="${VERSION:-1.1.0}"
+VERSION="${VERSION:-1.1.1}"
 IMAGE_PREFIX="${IMAGE_PREFIX:-knowledge-os}"
 
 log "AI Knowledge OS ${VERSION}"
@@ -17,6 +17,9 @@ log "AI Knowledge OS ${VERSION}"
 # 1. 依赖检查
 command -v docker >/dev/null 2>&1 || die "未检测到 docker，请先安装 Docker 20.10+"
 docker compose version >/dev/null 2>&1 || die "未检测到 docker compose 插件（v2），请参考 https://docs.docker.com/compose/install/"
+if [ -f SHA256SUMS ]; then
+  sha256sum --quiet --check SHA256SUMS || die "安装包校验失败"
+fi
 
 # 2. 加载离线镜像
 shopt -s nullglob

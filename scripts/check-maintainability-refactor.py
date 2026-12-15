@@ -17,9 +17,13 @@ required = {
 missing = [name for name in required if not (components / name).exists()]
 assert not missing, "missing frontend responsibility components: " + ", ".join(missing)
 assert len(app.read_text(encoding="utf-8").splitlines()) <= 250, "App.vue must remain a thin orchestration component"
+workspace = app.with_name("WorkspaceShell.vue")
+assert len(workspace.read_text(encoding="utf-8").splitlines()) <= 250, (
+    "WorkspaceShell.vue should compose page components"
+)
 
-mapper = (ROOT / "backend/src/main/java/com/jh/knowledgeos/mapper/KnowledgeMapper.java").read_text(encoding="utf-8")
-xml = (ROOT / "backend/src/main/resources/mapper/KnowledgeMapper.xml").read_text(encoding="utf-8")
+mapper = (ROOT / "backend/src/main/java/com/jh/knowledgeos/mapper/IndexMapper.java").read_text(encoding="utf-8")
+xml = (ROOT / "backend/src/main/resources/mapper/IndexMapper.xml").read_text(encoding="utf-8")
 assert "List<AuthoritativeIndexSnapshotRow> listAuthoritativeIndexSnapshot" in mapper
 assert 'resultType="com.jh.knowledgeos.projection.AuthoritativeIndexSnapshotRow"' in xml
 

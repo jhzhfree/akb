@@ -30,6 +30,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 
+/** Validates signed employee assertions and resolves the linked AKB user. */
 @Service
 public class OctopEmployeeIdentity {
     private final Trust octop;

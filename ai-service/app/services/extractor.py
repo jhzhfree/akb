@@ -197,8 +197,25 @@ CLAUSE_PREDICATE_HINTS = (
 # subject from the scenario's own vocabulary is what keeps "额度: 5 天" attached to the
 # thing it actually describes instead of to the first field that happens to match.
 SCENARIO_SUBJECT_KEYS: dict[str, tuple[str, ...]] = {
-    "OPS": ("故障", "告警", "命令", "错误码", "主机", "服务", "组件", "中间件", "工单", "会话",
-            "事件", "规程", "SOP", "事项", "场景", "类型", "名称"),
+    "OPS": (
+        "故障",
+        "告警",
+        "命令",
+        "错误码",
+        "主机",
+        "服务",
+        "组件",
+        "中间件",
+        "工单",
+        "会话",
+        "事件",
+        "规程",
+        "SOP",
+        "事项",
+        "场景",
+        "类型",
+        "名称",
+    ),
     "VULN": ("漏洞", "CVE", "编号", "组件", "产品", "服务", "资产", "系统", "事项", "类型", "名称"),
     "BUSINESS": ("岗位", "人员", "部门", "项目", "客户", "产品", "团队", "组织", "事项", "名称", "类型"),
 }
@@ -209,13 +226,13 @@ SCENARIO_SUBJECT_KEYS: dict[str, tuple[str, ...]] = {
 # the same generic claims as one asked "年假多少天".
 SCENARIO_FOCUS: dict[str, str] = {
     "OPS": "本库是运维知识库，抽取重点：故障现象与根因、处置步骤（按执行顺序）、命令与错误码、"
-           "告警等级与响应/止损时限、责任人。命令与错误码必须原样保留，步骤不要合并成一段。\n",
+    "告警等级与响应/止损时限、责任人。命令与错误码必须原样保留，步骤不要合并成一段。\n",
     "POLICY": "本库是制度条款知识库，抽取重点：条款的适用条件、额度与时限、生效与失效时间、"
-              "新旧口径差异。同一条款的多个属性必须逐条成 claim，不要把整段原文塞进一个 object。\n",
+    "新旧口径差异。同一条款的多个属性必须逐条成 claim，不要把整段原文塞进一个 object。\n",
     "BUSINESS": "本库是公司业务知识库，抽取重点：岗位与人员、所属部门、汇报关系、项目与客户归属、"
-                "产品负责人。人与组织必须单独抽成实体，并在 relations 里给出归属与汇报关系。\n",
+    "产品负责人。人与组织必须单独抽成实体，并在 relations 里给出归属与汇报关系。\n",
     "VULN": "本库是漏洞知识库，抽取重点：漏洞编号（CVE 等）、受影响产品与版本区间、修复版本、"
-            "严重程度与修复方案。版本号必须原样保留，影响范围按组件逐条成 claim。\n",
+    "严重程度与修复方案。版本号必须原样保留，影响范围按组件逐条成 claim。\n",
 }
 
 
@@ -445,7 +462,10 @@ class KnowledgeExtractor:
 
     @classmethod
     def _parse_clause_row(
-        cls, line: str, effective: str = "", evidence_ids: list[str] | None = None,
+        cls,
+        line: str,
+        effective: str = "",
+        evidence_ids: list[str] | None = None,
         subject_keys: tuple[str, ...] = CLAUSE_SUBJECT_KEYS,
     ) -> dict[str, Any] | None:
         """Split one clause row into its subject and per-field claims."""
@@ -636,7 +656,8 @@ class KnowledgeExtractor:
             "数字口径要求：额度、天数、金额、比例、上限、时限等精确数值必须原样保留在 object 中，"
             "不要换算、不要概括、不要省略单位。\n"
             + SCENARIO_FOCUS.get(str(scenario or "").upper(), "")
-            + "材料：\n" + text
+            + "材料：\n"
+            + text
         )
 
     def _normalize(

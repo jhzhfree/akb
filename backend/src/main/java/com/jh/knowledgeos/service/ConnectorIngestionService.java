@@ -41,6 +41,7 @@ import java.util.Set;
  * returns is retired out of retrieval, and an item that changed is re-extracted over its previous
  * version. Otherwise retrieval would keep answering with content that no longer exists upstream.</p>
  */
+/** Imports selected connector items into the knowledge ingestion pipeline. */
 @Service
 public class ConnectorIngestionService {
 

@@ -37,8 +37,18 @@ def test_chunk_boost_is_off_for_structured_evidence_and_on_for_chunks():
     weights = qp.chunk_boost_weights(policy)
     assert weights["base"] > 1.0
 
-    chunk = {"channel": "vector", "content": "OpenSSL 3.0.12 存在漏洞。", "title": "OpenSSL 安全公告", "metadata": {"object_type": "DOCUMENT"}}
-    card = {"channel": "card", "content": "OpenSSL 3.0.12 存在漏洞。", "title": "OpenSSL 安全公告", "metadata": {"object_type": "CARD"}}
+    chunk = {
+        "channel": "vector",
+        "content": "OpenSSL 3.0.12 存在漏洞。",
+        "title": "OpenSSL 安全公告",
+        "metadata": {"object_type": "DOCUMENT"},
+    }
+    card = {
+        "channel": "card",
+        "content": "OpenSSL 3.0.12 存在漏洞。",
+        "title": "OpenSSL 安全公告",
+        "metadata": {"object_type": "CARD"},
+    }
     boost, signals = qp_chunk_boost(chunk, "OpenSSL 3.0.12 漏洞", weights)
     assert boost > 1.0
     assert signals["headingHit"] == 1.0

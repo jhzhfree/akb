@@ -1,4 +1,5 @@
 """Ranking quality and presentation score helpers."""
+
 from datetime import datetime
 
 
@@ -176,5 +177,3 @@ def build_score_breakdown(candidate, channel_weights, rrf_k, rerank_depth, top_k
         "whyMatched": reasons or ["融合后进入候选（无通道明细）"],
         "filteredBy": filtered,
     }
-
-

@@ -160,9 +160,19 @@ def check_python_docs_and_safety():
 
 
 def check_frontend_boundaries():
-    app = (ROOT / "frontend/src/App.vue").read_text(encoding="utf-8")
-    assert "axios." not in app, "App.vue must call centralized API helpers, not axios directly"
-    assert "Promise.allSettled" in app, "review workspace should isolate independent endpoint failures"
+    frontend = ROOT / "frontend/src"
+    for file in (
+        "App.vue",
+        "WorkspaceShell.vue",
+        "useWorkspaceShell.ts",
+        "useWorkspaceIngestion.ts",
+        "useWorkspaceInspection.ts",
+    ):
+        source = (frontend / file).read_text(encoding="utf-8")
+        assert "axios." not in source, f"{file} must call centralized API helpers"
+    shell = (frontend / "useWorkspaceShell.ts").read_text(encoding="utf-8")
+    review = shell.split("async function loadReview()", 1)[1].split("async function", 1)[0]
+    assert "Promise.allSettled" in review, "review workspace should isolate independent endpoint failures"
 
 
 def main():

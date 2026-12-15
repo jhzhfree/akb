@@ -15,12 +15,15 @@ services:
     volumes:
     - redis_data:/data
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.3
+    image: ${AKB_ELASTICSEARCH_IMAGE:-elasticsearch:9.5.3}
     restart: unless-stopped
     environment:
       discovery.type: single-node
-      ELASTICSEARCH_INITIAL_ADMIN_PASSWORD: ${ELASTICSEARCH_INITIAL_ADMIN_PASSWORD}
-      ELASTICSEARCH_JAVA_OPTS: -Xms2g -Xmx2g
+      xpack.security.enabled: 'true'
+      xpack.security.autoconfiguration.enabled: 'false'
+      xpack.security.http.ssl.enabled: 'false'
+      ELASTIC_PASSWORD: ${ELASTICSEARCH_INITIAL_ADMIN_PASSWORD}
+      ES_JAVA_OPTS: -Xms2g -Xmx2g
     volumes:
     - elasticsearch_data:/usr/share/elasticsearch/data
     ulimits:
@@ -60,6 +63,8 @@ services:
     image: neo4j:5.26
     restart: unless-stopped
     env_file: ../.env.production
+    environment:
+      NEO4J_AUTH: neo4j/${NEO4J_PASSWORD}
     volumes:
     - neo4j_data:/data
   ai-service:
@@ -72,7 +77,7 @@ services:
     environment:
       KNOWLEDGE_DATA_DIR: /app/data
       NEO4J_URI: bolt://neo4j:7687
-      ELASTICSEARCH_URL: https://elasticsearch:9200
+      ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:-http://elasticsearch:9200}
       MILVUS_URL: http://milvus:19530
     volumes:
     - ai_data:/app/data
@@ -165,13 +170,14 @@ services:
       timeout: 5s
       retries: 20
   milvus-minio:
-    # docker hub 的 minio/minio 仓库已下线，改用官方维护的 quay 源；
-    # 该镜像只认 MINIO_ROOT_USER/ROOT_PASSWORD，旧的 ACCESS_KEY/SECRET_KEY 会被忽略并导致启动失败。
-    image: quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+    # Keep the existing volume and load the same MinIO release from an available registry.
+    image: ${AKB_MINIO_IMAGE:-bitnamilegacy/minio:2025.7.23-debian-12-r0}
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
-    command: minio server /minio_data --console-address :9001
+    user: "0:0"
+    entrypoint: ["minio"]
+    command: ["server", "/minio_data", "--console-address", ":9001"]
     volumes:
     - milvus_minio:/minio_data
     healthcheck:

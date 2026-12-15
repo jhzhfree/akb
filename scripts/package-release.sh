@@ -3,7 +3,7 @@
 #
 # 用法：
 #   ./scripts/package-release.sh [VERSION]
-#   VERSION=1.1.0 IMAGE_PREFIX=registry.example.com/knowledge-os ./scripts/package-release.sh
+#   VERSION=1.1.1 IMAGE_PREFIX=registry.example.com/knowledge-os ./scripts/package-release.sh
 #   INCLUDE_MIDDLEWARE=0 ./scripts/package-release.sh   # 只打应用镜像，中间件在线拉取
 #
 # 产物：dist/ai-knowledge-<VERSION>.tar.gz
@@ -12,7 +12,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="${1:-${VERSION:-1.1.0}}"
+VERSION="${1:-${VERSION:-1.1.1}}"
 IMAGE_PREFIX="${IMAGE_PREFIX:-knowledge-os}"
 INCLUDE_MIDDLEWARE="${INCLUDE_MIDDLEWARE:-1}"
 OUT="${OUT:-$ROOT/dist}"
@@ -29,30 +29,13 @@ docker compose version >/dev/null 2>&1 || die "未检测到 docker compose 插�
 
 # ---------------------------------------------------------------- 1. 构建应用镜像
 log "构建应用镜像 ${IMAGE_PREFIX}/*:${VERSION}"
-docker compose -f docker-compose.yml build ai-service backend frontend
+AKB_DEV_ENV_FILE=.env.example docker compose --env-file .env.example -f docker-compose.yml build ai-service backend frontend
 
 APP_IMAGES=(
   "${IMAGE_PREFIX}/ai-service:${VERSION}"
   "${IMAGE_PREFIX}/backend:${VERSION}"
   "${IMAGE_PREFIX}/frontend:${VERSION}"
 )
-
-MIDDLEWARE_IMAGES=(
-  mysql:8.0.36
-  redis:7-alpine
-  neo4j:5.26
-  docker.elastic.co/elasticsearch/elasticsearch:9.5.3
-  milvusdb/milvus:v3.0.1
-  quay.io/coreos/etcd:v3.5.18
-  minio/minio:RELEASE.2025-07-23T15-54-02Z
-  prom/prometheus:v3.5.0
-  grafana/grafana:12.1.1
-)
-
-IMAGES=("${APP_IMAGES[@]}")
-if [ "$INCLUDE_MIDDLEWARE" = "1" ]; then
-  IMAGES+=("${MIDDLEWARE_IMAGES[@]}")
-fi
 
 # ---------------------------------------------------------------- 2. 组装目录
 log "组装产品目录 $PKG"
@@ -72,32 +55,51 @@ for f in deploy/package/*.sh; do
 done
 
 printf 'VERSION=%s\nIMAGE_PREFIX=%s\n' "$VERSION" "$IMAGE_PREFIX" > "$PKG/release.env"
+for image_setting in AKB_ELASTICSEARCH_IMAGE AKB_MINIO_IMAGE; do
+  if [[ -n "${!image_setting:-}" ]]; then
+    printf '%s=%q\n' "$image_setting" "${!image_setting}" >> "$PKG/release.env"
+  fi
+done
+
+release_images() (
+  cd "$PKG"
+  cp .env.example .env
+  trap 'rm -f -- .env' EXIT
+  docker compose config --images | sort -u
+)
+
+image_list=$(release_images)
+mapfile -t DEPLOYMENT_IMAGES <<< "$image_list"
+MIDDLEWARE_IMAGES=()
+for image in "${DEPLOYMENT_IMAGES[@]}"; do
+  case "$image" in
+    "${IMAGE_PREFIX}/ai-service:${VERSION}" | "${IMAGE_PREFIX}/backend:${VERSION}" | "${IMAGE_PREFIX}/frontend:${VERSION}") ;;
+    *) MIDDLEWARE_IMAGES+=("$image") ;;
+  esac
+done
 
 # ---------------------------------------------------------------- 3. 导出离线镜像
 save_group() {
   local archive="$1"; shift
-  local existing=()
   for img in "$@"; do
-    if docker image inspect "$img" >/dev/null 2>&1; then
-      existing+=("$img")
-    else
-      printf '[package][WARN] 本地缺少镜像 %s，已跳过（目标机需能在线拉取）\n' "$img"
-    fi
+    docker image inspect "$img" >/dev/null 2>&1 || die "缺少镜像 $img"
   done
-  [ "${#existing[@]}" -eq 0 ] && return 0
-  log "导出 $(basename "$archive")（${#existing[@]} 个镜像）"
-  docker save "${existing[@]}" | gzip -c > "$archive"
+  log "导出 $(basename "$archive")（$# 个镜像）"
+  docker save "$@" | gzip -c > "$archive"
 }
 
 save_group "$PKG/images/app-images.tar.gz" "${APP_IMAGES[@]}"
 if [ "$INCLUDE_MIDDLEWARE" = "1" ]; then
+  for image in "${MIDDLEWARE_IMAGES[@]}"; do
+    if ! docker image inspect "$image" >/dev/null 2>&1; then
+      docker pull "$image"
+    fi
+  done
   save_group "$PKG/images/middleware-images.tar.gz" "${MIDDLEWARE_IMAGES[@]}"
 fi
 
 # ---------------------------------------------------------------- 4. 校验与归档
-if [ -d "$PKG/images" ] && [ -n "$(ls -A "$PKG/images" 2>/dev/null)" ]; then
-  ( cd "$PKG" && sha256sum images/*.tar.gz > SHA256SUMS )
-fi
+( cd "$PKG" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS )
 
 mkdir -p "$OUT"
 TARBALL="$OUT/${PKG_NAME}.tar.gz"

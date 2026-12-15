@@ -68,9 +68,7 @@ class GraphStore:
         for entity in entities:
             if not isinstance(entity, dict):
                 continue
-            code = str(
-                entity.get("entity_code") or entity.get("entityCode") or entity.get("code") or ""
-            ).strip()
+            code = str(entity.get("entity_code") or entity.get("entityCode") or entity.get("code") or "").strip()
             name = str(entity.get("canonical_name") or entity.get("name") or "").strip()
             if not code or not name:
                 continue

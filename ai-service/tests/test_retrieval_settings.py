@@ -51,16 +51,18 @@ def test_switch_off_disables_the_provider_without_a_restart():
 
 
 def test_switch_on_applies_connection_details():
-    saved = rs.save_retrieval_settings({
-        "elasticsearch": {
-            "enabled": True,
-            "url": "http://es.internal:9200/",
-            "index": "Knowledge_V2",
-            "username": "elastic",
-            "password": "secret-value",
-        },
-        "milvus": {"enabled": True, "url": "http://mv.internal:19530", "collection": "Vectors_V2"},
-    })
+    saved = rs.save_retrieval_settings(
+        {
+            "elasticsearch": {
+                "enabled": True,
+                "url": "http://es.internal:9200/",
+                "index": "Knowledge_V2",
+                "username": "elastic",
+                "password": "secret-value",
+            },
+            "milvus": {"enabled": True, "url": "http://mv.internal:19530", "collection": "Vectors_V2"},
+        }
+    )
     assert env_settings.elasticsearch_enabled is True
     # Trailing slashes and mixed case are normalised the same way the env loader does.
     assert env_settings.elasticsearch_url == "http://es.internal:9200"

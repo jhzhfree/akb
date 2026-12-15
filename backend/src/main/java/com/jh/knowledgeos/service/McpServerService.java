@@ -105,7 +105,8 @@ public class McpServerService {
 
     public Map<String, Object> toolsList() {
         List<Map<String, Object>> tools = new ArrayList<Map<String, Object>>();
-        tools.add(tool("knowledge_query", "可追溯知识问答：返回答案、引用与 queryId，可用于后续溯源；答案可按 answerFormat 交付成 Markdown / 纯文本 / HTML", schema(properties(prop("knowledgeBaseId", "integer", "知识库 ID"),
+        tools.add(tool("knowledge_query", "可追溯知识问答：返回答案、引用与 queryId，可用于后续溯源；"
+            + "答案可按 answerFormat 交付成 Markdown / 纯文本 / HTML", schema(properties(prop("knowledgeBaseId", "integer", "知识库 ID"),
            prop("question", "string", "要提问的问题"), prop("topK", "integer", "召回数量，默认 10"),
            prop("minScore", "number", "最低相关度分数（0~1）：低于该分数的候选不参与答案生成；不传即不过滤"),
            prop("answerFormat", "string", "答案返回格式：default（不传即此项）/ markdown / text / html；返回值里的 answerFormat 是实际生效的那个")),

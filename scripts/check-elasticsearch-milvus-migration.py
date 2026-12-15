@@ -3,6 +3,8 @@
 
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 active = [
     ROOT / "ai-service/app",
@@ -32,8 +34,14 @@ assert (ROOT / "ai-service/app/services/retrieval/milvus_provider.py").exists()
 cfg = (ROOT / "ai-service/app/core/config.py").read_text()
 for key in ["ELASTICSEARCH_URL", "ELASTICSEARCH_INDEX", "MILVUS_URL", "MILVUS_COLLECTION", "MILVUS_TOKEN"]:
     assert key in cfg, "missing config " + key
-compose = (ROOT / "docker-compose.yml").read_text()
-assert "docker.elastic.co/elasticsearch/elasticsearch:9.5.3" in compose
-assert "milvusdb/milvus:v3.0.1" in compose
-assert "19530:19530" in compose
+for compose_file in ("docker-compose.yml", "deploy/docker-compose.prod.yml", "deploy/docker-compose.release.yml"):
+    services = yaml.safe_load((ROOT / compose_file).read_text())["services"]
+    elasticsearch = services["elasticsearch"]
+    assert elasticsearch["image"] == "${AKB_ELASTICSEARCH_IMAGE:-elasticsearch:9.5.3}", compose_file
+    assert "ELASTIC_PASSWORD" in elasticsearch["environment"], compose_file
+    assert services["milvus"]["image"] == "milvusdb/milvus:v3.0.1", compose_file
+    assert services["milvus"]["environment"]["MINIO_ADDRESS"] == "milvus-minio:9000", compose_file
+    assert "bitnamilegacy/minio:2025.7.23-debian-12-r0" in services["milvus-minio"]["image"], compose_file
+    if compose_file == "docker-compose.yml":
+        assert "19530:19530" in services["milvus"]["ports"], compose_file
 print("Elasticsearch + Milvus migration contract passed")

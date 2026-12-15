@@ -279,7 +279,8 @@ public class DatabaseMigrationIT {
     @Test
     void employeeCatalogAndRetrievalEnforceScopeAndReplayProtection() throws Exception {
         jdbc.update("INSERT INTO t_user(id,user_code,username,password_hash,role) VALUES(90101,'USR_EMPLOYEE','octop-employee','fixture','VIEWER')");
-        jdbc.update("INSERT INTO t_knowledge_base(base_code,name,status,visibility,created_by) VALUES('KB_MINE','Employee procurement','ACTIVE','PRIVATE',90101)");
+        jdbc.update("INSERT INTO t_knowledge_base(base_code,name,status,visibility,created_by) VALUES(?,?,?,?,?)",
+            "KB_MINE", "Employee procurement", "ACTIVE", "PRIVATE", 90101);
         jdbc.update("INSERT INTO t_knowledge_base(base_code,name,status,visibility) VALUES('KB_HIDDEN','Hidden','ACTIVE','PRIVATE')");
         Map<String, Object> credential = keys.create("Employee smoke", null,
                 Collections.singletonList(ApiKey.SCOPE_EMPLOYEE_READ), 60, null, null);

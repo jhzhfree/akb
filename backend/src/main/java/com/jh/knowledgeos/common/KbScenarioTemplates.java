@@ -35,6 +35,7 @@ import java.util.Map;
  * library that never edits one keeps tracking its template, so a better default reaches it
  * later without a migration.</p>
  */
+/** Defines the built-in knowledge-base scenario templates. */
 public final class KbScenarioTemplates {
 
     /** Generic library: no assumption about content is safer than a wrong one. */

@@ -165,7 +165,9 @@ class EntityResolver:
         # collapses onto it instead of fragmenting the graph.
         still_unmatched: list[tuple[dict[str, Any], str]] = []
         for mention, name in unmatched:
-            target = self._containment_target(canonical_entities, entities, merges, name, self_code=_mention_code(mention))
+            target = self._containment_target(
+                canonical_entities, entities, merges, name, self_code=_mention_code(mention)
+            )
             if target is None:
                 still_unmatched.append((mention, name))
                 continue
@@ -231,9 +233,7 @@ class EntityResolver:
                 )
 
     @classmethod
-    def _exact_target(
-        cls, canonical_entities: Iterable[dict[str, Any]], name: str, self_code: str = ""
-    ) -> str | None:
+    def _exact_target(cls, canonical_entities: Iterable[dict[str, Any]], name: str, self_code: str = "") -> str | None:
         """Match a mention against canonical names and the aliases already on record.
 
         Version is part of identity: OpenSSL 3.0.12 and OpenSSL 3.0.0 differ by exactly the

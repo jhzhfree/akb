@@ -131,5 +131,3 @@ class QueryRewriter:
         return (
             '请把用户问题改写为 1-2 个用于企业知识库检索的同义问法，只输出 JSON：\n{"rewrites":["",""]}\n问题：%s' % q
         )
-
-

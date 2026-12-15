@@ -45,6 +45,7 @@ import java.util.regex.Pattern;
  * match. Failures are rethrown as {@link IllegalArgumentException} so the caller gets the remote
  * system's own error text in the API envelope instead of a generic 500.</p>
  */
+/** Reads metadata and content from configured connector sources. */
 @Service
 public class ConnectorFetchService {
 

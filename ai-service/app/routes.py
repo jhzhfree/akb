@@ -284,9 +284,17 @@ async def retrieval_capabilities():
 @router.post("/ai/query")
 async def query(r: QueryRequest):
     """Execute query routing, hybrid retrieval, reranking, context assembly, and answer generation."""
-    return await engine.query(r.queryId or "", r.knowledgeBaseId, r.query, r.topK, r.permissionTags,
-                              answer_format=r.answerFormat, policy_override=r.policyOverride,
-                              min_score=r.minScore, include_recall_content=r.includeRecallContent)
+    return await engine.query(
+        r.queryId or "",
+        r.knowledgeBaseId,
+        r.query,
+        r.topK,
+        r.permissionTags,
+        answer_format=r.answerFormat,
+        policy_override=r.policyOverride,
+        min_score=r.minScore,
+        include_recall_content=r.includeRecallContent,
+    )
 
 
 @router.post("/ai/query/stream")
@@ -306,9 +314,16 @@ async def query_stream(r: QueryRequest):
     async def runner():
         try:
             result = await engine.query(
-                r.queryId or "", r.knowledgeBaseId, r.query, r.topK, r.permissionTags,
-                answer_format=r.answerFormat, policy_override=r.policyOverride, progress=progress,
-                min_score=r.minScore, include_recall_content=r.includeRecallContent,
+                r.queryId or "",
+                r.knowledgeBaseId,
+                r.query,
+                r.topK,
+                r.permissionTags,
+                answer_format=r.answerFormat,
+                policy_override=r.policyOverride,
+                progress=progress,
+                min_score=r.minScore,
+                include_recall_content=r.includeRecallContent,
             )
             await queue.put({"type": "result", "result": result})
         except Exception as exc:  # noqa: BLE001 - the failure has to reach the client as an event
@@ -350,9 +365,17 @@ async def query_stream(r: QueryRequest):
 @router.post("/ai/retrieve")
 async def retrieve(r: QueryRequest):
     """Run recall, fusion and reranking without generation: the grading path for evaluation runs."""
-    return await engine.query(r.queryId or "", r.knowledgeBaseId, r.query, r.topK, r.permissionTags, generate=False,
-                              policy_override=r.policyOverride, min_score=r.minScore,
-                              include_recall_content=r.includeRecallContent)
+    return await engine.query(
+        r.queryId or "",
+        r.knowledgeBaseId,
+        r.query,
+        r.topK,
+        r.permissionTags,
+        generate=False,
+        policy_override=r.policyOverride,
+        min_score=r.minScore,
+        include_recall_content=r.includeRecallContent,
+    )
 
 
 @router.post("/ai/adjudicate")

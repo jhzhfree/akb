@@ -28,6 +28,7 @@ KbScenarioTemplates 的 Javadoc 写着「默认值是量出来的，不是猜出
 
 退出码：0 = 全部通过（允许 WARN）；1 = 存在 FAIL 或校验无法执行。
 """
+
 import argparse
 import datetime as _dt
 import json
@@ -49,6 +50,7 @@ RECALLABLE_STATUS = {"APPROVED", "EFFECTIVE", "PUBLISHED"}
 
 def intent_rules():
     """场景意图断言：默认参数必须体现该场景「靠什么命中」。"""
+
     def top_channel(profile, name):
         channels = (profile.get("query") or {}).get("channels") or {}
         weights = {k: float((channels.get(k) or {}).get("weight", 0)) for k in CHANNELS}
@@ -67,30 +69,69 @@ def intent_rules():
         return profile.get("derivation") or {}
 
     return [
-        ("OPS", "精确命中优先于语义", lambda p: top_channel(p, "bm25"),
-         "运维问法以错误码与命令为主，bm25 权重应为最高"),
-        ("OPS", "步骤可单独命中", lambda p: chunk_of(p).get("strategy") == "STRUCTURE"
-         and bool(chunk_of(p).get("parentChild")),
-         "处置步骤需要单独成块并被引用，应为章节结构 + 父子分块"),
-        ("POLICY", "断言优先于全文", lambda p: top_channel(p, "claim"),
-         "条款问法以条件与适用范围为主，claim 权重应为最高"),
-        ("POLICY", "条款库不做实体消歧", lambda p: extract_of(p).get("entityResolution") is False,
-         "制度库的主体是条款而非实体，实体消歧收益低且会稀释图谱"),
-        ("POLICY", "必须检出新旧口径冲突", lambda p: extract_of(p).get("conflictDetection") is True,
-         "制度库必然存在修订前后的口径差异，冲突检测不可关闭"),
-        ("POLICY", "答案默认带引用章节", lambda p: query_of(p).get("answerFormat") == "markdown",
-         "条款答案需要可核对出处，默认格式应为 markdown"),
-        ("BUSINESS", "图谱优先", lambda p: top_channel(p, "graph") and derivation_of(p).get("graphEnabled") is True,
-         "归属与关系问题靠图谱遍历，graph 权重最高且必须建图"),
-        ("BUSINESS", "实体消歧必开", lambda p: extract_of(p).get("entityResolution") is True,
-         "同一个人在不同文档里写法不同，不消歧则图谱会分裂"),
-        ("VULN", "编号精确命中", lambda p: top_channel(p, "bm25"),
-         "CVE 编号是精确术语，bm25 权重应为最高"),
-        ("VULN", "影响面靠断言", lambda p: extract_of(p).get("claims") is True,
-         "受影响版本与修复状态是典型断言，claims 不可关闭"),
-        ("GENERAL", "不偏向任何通道",
-         lambda p: max(float(((query_of(p).get("channels") or {}).get(k) or {}).get("weight", 0)) for k in CHANNELS) <= 1.2,
-         "综合库没有可押注的问法，任何通道权重都不应一枝独秀"),
+        (
+            "OPS",
+            "精确命中优先于语义",
+            lambda p: top_channel(p, "bm25"),
+            "运维问法以错误码与命令为主，bm25 权重应为最高",
+        ),
+        (
+            "OPS",
+            "步骤可单独命中",
+            lambda p: chunk_of(p).get("strategy") == "STRUCTURE" and bool(chunk_of(p).get("parentChild")),
+            "处置步骤需要单独成块并被引用，应为章节结构 + 父子分块",
+        ),
+        (
+            "POLICY",
+            "断言优先于全文",
+            lambda p: top_channel(p, "claim"),
+            "条款问法以条件与适用范围为主，claim 权重应为最高",
+        ),
+        (
+            "POLICY",
+            "条款库不做实体消歧",
+            lambda p: extract_of(p).get("entityResolution") is False,
+            "制度库的主体是条款而非实体，实体消歧收益低且会稀释图谱",
+        ),
+        (
+            "POLICY",
+            "必须检出新旧口径冲突",
+            lambda p: extract_of(p).get("conflictDetection") is True,
+            "制度库必然存在修订前后的口径差异，冲突检测不可关闭",
+        ),
+        (
+            "POLICY",
+            "答案默认带引用章节",
+            lambda p: query_of(p).get("answerFormat") == "markdown",
+            "条款答案需要可核对出处，默认格式应为 markdown",
+        ),
+        (
+            "BUSINESS",
+            "图谱优先",
+            lambda p: top_channel(p, "graph") and derivation_of(p).get("graphEnabled") is True,
+            "归属与关系问题靠图谱遍历，graph 权重最高且必须建图",
+        ),
+        (
+            "BUSINESS",
+            "实体消歧必开",
+            lambda p: extract_of(p).get("entityResolution") is True,
+            "同一个人在不同文档里写法不同，不消歧则图谱会分裂",
+        ),
+        ("VULN", "编号精确命中", lambda p: top_channel(p, "bm25"), "CVE 编号是精确术语，bm25 权重应为最高"),
+        (
+            "VULN",
+            "影响面靠断言",
+            lambda p: extract_of(p).get("claims") is True,
+            "受影响版本与修复状态是典型断言，claims 不可关闭",
+        ),
+        (
+            "GENERAL",
+            "不偏向任何通道",
+            lambda p: (
+                max(float(((query_of(p).get("channels") or {}).get(k) or {}).get("weight", 0)) for k in CHANNELS) <= 1.2
+            ),
+            "综合库没有可押注的问法，任何通道权重都不应一枝独秀",
+        ),
     ]
 
 
@@ -181,12 +222,18 @@ def check_schema(report, schema):
     for item in scenarios:
         code = item.get("code")
         default = item.get("default") or {}
-        report.expect("模板", "%s 有默认档案" % code,
-                      bool(default.get("generation") and default.get("derivation") and default.get("query")),
-                      "模板不带默认值等于要求用户从零调参")
-        report.expect("模板", "%s 有说明与适用资料" % code,
-                      bool(item.get("label")) and bool(item.get("summary")) and bool(item.get("docTypes")),
-                      "场景选择要能看懂，不能只有一个编码")
+        report.expect(
+            "模板",
+            "%s 有默认档案" % code,
+            bool(default.get("generation") and default.get("derivation") and default.get("query")),
+            "模板不带默认值等于要求用户从零调参",
+        )
+        report.expect(
+            "模板",
+            "%s 有说明与适用资料" % code,
+            bool(item.get("label")) and bool(item.get("summary")) and bool(item.get("docTypes")),
+            "场景选择要能看懂，不能只有一个编码",
+        )
     ranges = schema.get("ranges") or {}
     for key in ("chunkSize", "chunkOverlap", "minChunkSize", "weight", "rrfK", "contextMaxChars"):
         report.expect("模板", "取值范围含 %s" % key, key in ranges, "缺少边界时前端会退回自己的默认值")
@@ -213,26 +260,34 @@ def check_generation(report, schema):
         overlap = int(chunk.get("chunkOverlap") or 0)
         minimum = int(chunk.get("minChunkSize") or 0)
         size_range = ranges.get("chunkSize") or {}
-        report.expect(section, "窗口大小在取值范围内",
-                      size_range.get("min", 200) <= size <= size_range.get("max", 4000),
-                      "chunkSize=%s" % size)
-        report.expect(section, "重叠不超过半个窗口", 0 <= overlap <= size // 2,
-                      "chunkOverlap=%s / chunkSize=%s" % (overlap, size))
-        report.expect(section, "最小片段不超过半个窗口", 0 <= minimum <= size // 2,
-                      "minChunkSize=%s / chunkSize=%s" % (minimum, size))
+        report.expect(
+            section,
+            "窗口大小在取值范围内",
+            size_range.get("min", 200) <= size <= size_range.get("max", 4000),
+            "chunkSize=%s" % size,
+        )
+        report.expect(
+            section, "重叠不超过半个窗口", 0 <= overlap <= size // 2, "chunkOverlap=%s / chunkSize=%s" % (overlap, size)
+        )
+        report.expect(
+            section,
+            "最小片段不超过半个窗口",
+            0 <= minimum <= size // 2,
+            "minChunkSize=%s / chunkSize=%s" % (minimum, size),
+        )
         report.expect(section, "切片策略合法", chunk.get("strategy") in strategies, str(chunk.get("strategy")))
         report.expect(section, "计量方式合法", chunk.get("measure") in measures, str(chunk.get("measure")))
         if chunk.get("strategy") == "PARENT_CHILD":
-            report.expect(section, "父子分块开关与策略一致", bool(chunk.get("parentChild")),
-                          "策略为 PARENT_CHILD 时开关必须为开")
+            report.expect(
+                section, "父子分块开关与策略一致", bool(chunk.get("parentChild")), "策略为 PARENT_CHILD 时开关必须为开"
+            )
 
         graph_enabled = derivation.get("graphEnabled") is True
         if not graph_enabled:
             used = [p for p in (derivation.get("presets") or []) if p not in graph_free_presets]
             report.expect(section, "不建图时不装图谱预设", not used, "装了也跑不出东西：" + ",".join(used))
             channel = ((query.get("channels") or {}).get("graph")) or {}
-            report.expect(section, "不建图时关闭图谱通道", channel.get("enabled") is not True,
-                          "空通道只会白花召回预算")
+            report.expect(section, "不建图时关闭图谱通道", channel.get("enabled") is not True, "空通道只会白花召回预算")
         unknown = [p for p in (derivation.get("presets") or []) if presets and p not in presets]
         report.expect(section, "衍生预设均已登记", not unknown, ",".join(unknown))
 
@@ -242,8 +297,11 @@ def check_generation(report, schema):
         report.expect(section, "默认召回通道非空", bool(strategies_used), "空策略等于没有默认路由")
         closed = [name for name in strategies_used if (channels.get(name) or {}).get("enabled") is not True]
         report.expect(section, "默认通道均已启用", not closed, "已关闭却被路由：" + ",".join(closed))
-        bad = [name for name, cfg in channels.items()
-               if cfg.get("enabled") is True and not 0.0 <= float(cfg.get("weight", 0)) <= 5.0]
+        bad = [
+            name
+            for name, cfg in channels.items()
+            if cfg.get("enabled") is True and not 0.0 <= float(cfg.get("weight", 0)) <= 5.0
+        ]
         report.expect(section, "通道权重在 0-5 之间", not bad, ",".join(bad))
 
         for flag in ("claims", "entityResolution", "conflictDetection"):
@@ -314,7 +372,11 @@ def check_quality(report, base_url, token, code, kb, scenario_defaults):
     card_total = int(overview.get("cardCount") or 0) or len(cards)
     claim_total = int(overview.get("claimCount") or 0) or len(claims)
     metrics = {
-        "kb": kb, "documents": docs, "chunks": chunks, "cards": card_total, "claims": claim_total,
+        "kb": kb,
+        "documents": docs,
+        "chunks": chunks,
+        "cards": card_total,
+        "claims": claim_total,
         "effectiveCards": int(overview.get("effectiveCardCount") or 0),
         "openConflicts": int(overview.get("openConflictCount") or 0),
     }
@@ -330,9 +392,12 @@ def check_quality(report, base_url, token, code, kb, scenario_defaults):
         report.expect(section, "断言开关已开就有断言", claim_total > 0, "claimCount=%s" % claim_total)
     if extract.get("conflictDetection") is True:
         # 冲突是数据集刻意埋的口径差异：一条都没检出，多半是抽取没给出可比对的断言。
-        report.expect(section, "冲突检测有产出或库内本无冲突",
-                      int(overview.get("openConflictCount") or 0) > 0 or claim_total == 0,
-                      "openConflictCount=%s" % metrics["openConflicts"])
+        report.expect(
+            section,
+            "冲突检测有产出或库内本无冲突",
+            int(overview.get("openConflictCount") or 0) > 0 or claim_total == 0,
+            "openConflictCount=%s" % metrics["openConflicts"],
+        )
 
     sample_claims = claims[:200]
     if sample_claims:
@@ -340,30 +405,35 @@ def check_quality(report, base_url, token, code, kb, scenario_defaults):
         rate = fallback / len(sample_claims)
         metrics["fallbackClaimRate"] = round(rate, 3)
         status = "FAIL" if rate > 0.8 else "WARN" if rate > 0.5 else "PASS"
-        report.add(section, "断言非兜底产物", status,
-                   "兜底率 %.0f%%（%s/%s 抽样）" % (rate * 100, fallback, len(sample_claims)))
+        report.add(
+            section,
+            "断言非兜底产物",
+            status,
+            "兜底率 %.0f%%（%s/%s 抽样）" % (rate * 100, fallback, len(sample_claims)),
+        )
         evidenced = sum(1 for item in sample_claims if has_evidence(item))
         evidence_rate = evidenced / len(sample_claims)
         metrics["evidenceRate"] = round(evidence_rate, 3)
-        report.expect(section, "断言带证据锚点", evidence_rate >= 0.5,
-                      "%.0f%% 带证据" % (evidence_rate * 100))
-        recallable = sum(1 for item in sample_claims
-                         if str(item.get("status") or "").upper() in RECALLABLE_STATUS)
+        report.expect(section, "断言带证据锚点", evidence_rate >= 0.5, "%.0f%% 带证据" % (evidence_rate * 100))
+        recallable = sum(1 for item in sample_claims if str(item.get("status") or "").upper() in RECALLABLE_STATUS)
         metrics["recallableClaimRate"] = round(recallable / len(sample_claims), 3)
         if recallable == 0:
-            report.warn(section, "断言可被检索召回",
-                        "抽样中 0 条处于 %s，检索闸门会全部过滤" % "/".join(sorted(RECALLABLE_STATUS)))
+            report.warn(
+                section,
+                "断言可被检索召回",
+                "抽样中 0 条处于 %s，检索闸门会全部过滤" % "/".join(sorted(RECALLABLE_STATUS)),
+            )
         else:
             report.ok(section, "断言可被检索召回", "%s/%s 已放行" % (recallable, len(sample_claims)))
 
     sample_cards = cards[:200]
     if sample_cards:
-        recallable = sum(1 for item in sample_cards
-                         if str(item.get("status") or "").upper() in RECALLABLE_STATUS)
+        recallable = sum(1 for item in sample_cards if str(item.get("status") or "").upper() in RECALLABLE_STATUS)
         metrics["recallableCardRate"] = round(recallable / len(sample_cards), 3)
         if recallable == 0:
-            report.warn(section, "卡片可被检索召回",
-                        "抽样中 0 张处于 %s，card 通道等于空" % "/".join(sorted(RECALLABLE_STATUS)))
+            report.warn(
+                section, "卡片可被检索召回", "抽样中 0 张处于 %s，card 通道等于空" % "/".join(sorted(RECALLABLE_STATUS))
+            )
         else:
             report.ok(section, "卡片可被检索召回", "%s/%s 已放行" % (recallable, len(sample_cards)))
     return metrics
@@ -385,26 +455,40 @@ def print_report(report, metrics_by_scenario):
         for code, metrics in metrics_by_scenario.items():
             if not metrics:
                 continue
-            print("%-10s %6s %7s %7s %7s %9s %9s" % (
-                code,
-                metrics.get("documents", 0), metrics.get("chunks", 0),
-                metrics.get("cards", 0), metrics.get("claims", 0),
-                "%.0f%%" % ((metrics.get("fallbackClaimRate") or 0) * 100),
-                "%.0f%%" % ((metrics.get("recallableClaimRate") or 0) * 100)))
+            print(
+                "%-10s %6s %7s %7s %7s %9s %9s"
+                % (
+                    code,
+                    metrics.get("documents", 0),
+                    metrics.get("chunks", 0),
+                    metrics.get("cards", 0),
+                    metrics.get("claims", 0),
+                    "%.0f%%" % ((metrics.get("fallbackClaimRate") or 0) * 100),
+                    "%.0f%%" % ((metrics.get("recallableClaimRate") or 0) * 100),
+                )
+            )
     print("-" * 78)
     print("PASS %s / WARN %s / FAIL %s" % (report.count("PASS"), report.count("WARN"), report.count("FAIL")))
 
 
 def main():
     parser = argparse.ArgumentParser(description="场景模板默认参数体检与各场景生成质量验证")
-    parser.add_argument("--base-url", default=os.environ.get("KOS_BASE_URL", "http://localhost:8080"),
-                        help="后端地址，默认 http://localhost:8080")
+    parser.add_argument(
+        "--base-url",
+        default=os.environ.get("KOS_BASE_URL", "http://localhost:8080"),
+        help="后端地址，默认 http://localhost:8080",
+    )
     parser.add_argument("--token", default=os.environ.get("KOS_TOKEN", ""), help="管理员 Bearer token")
     parser.add_argument("--username", default=os.environ.get("KOS_ADMIN_USER", "admin"), help="登录账号")
     parser.add_argument("--password", default=os.environ.get("KOS_ADMIN_PASSWORD", ""), help="登录密码")
     parser.add_argument("--scenario-json", help="本地 schema 快照（后端不可达时用于静态体检）")
-    parser.add_argument("--kb", action="append", default=[], metavar="CODE=ID",
-                        help="场景与知识库 id 的对应关系，可重复，如 --kb POLICY=11")
+    parser.add_argument(
+        "--kb",
+        action="append",
+        default=[],
+        metavar="CODE=ID",
+        help="场景与知识库 id 的对应关系，可重复，如 --kb POLICY=11",
+    )
     parser.add_argument("--report", help="写出 JSON 报告的路径")
     args = parser.parse_args()
 
@@ -452,8 +536,9 @@ def main():
             continue
         if code not in SCENARIOS:
             report.warn("质量", "场景 %s" % code, "不在内置场景内，按 GENERAL 的开关校验")
-        metrics_by_scenario[code] = check_quality(report, args.base_url, token, code,
-                                                  raw_kb.strip(), defaults.get(code) or {})
+        metrics_by_scenario[code] = check_quality(
+            report, args.base_url, token, code, raw_kb.strip(), defaults.get(code) or {}
+        )
 
     print_report(report, metrics_by_scenario)
     if args.report:

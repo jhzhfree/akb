@@ -1,5 +1,5 @@
 # ---------- 版本与镜像 ----------
-VERSION ?= 1.1.0
+VERSION ?= 1.1.1
 # 推送到远端仓库时设置，例如 REGISTRY=192.168.22.16:5050/zhanghe/ai-knowledge-os/
 REGISTRY ?=
 IMAGE_PREFIX ?= $(REGISTRY)knowledge-os

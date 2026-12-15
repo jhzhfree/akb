@@ -209,7 +209,8 @@ public class ExternalApiController {
             }
             Long kb = requiresBase ? accessService.resolveKnowledgeBase(key, requestedKb) : null;
             Object data = body.run(key, kb);
-            auditService.record(key, ApiCallAudit.CHANNEL_REST, method, kb, 200, System.currentTimeMillis() - start, null, params, data, ExternalAccessService.embedTokenOf(request));
+            auditService.record(key, ApiCallAudit.CHANNEL_REST, method, kb, 200, System.currentTimeMillis() - start, null,
+                params, data, ExternalAccessService.embedTokenOf(request));
             return ApiResponse.ok(data);
         } catch (UnauthorizedException e) {
             auditService.record(key, ApiCallAudit.CHANNEL_REST, method, requestedKb, 401, System.currentTimeMillis() - start, e.getMessage(), params,

@@ -11,6 +11,7 @@ like claims the answer made.
 
 Everything here escapes before it emits a tag, so the HTML shape is safe to inject as-is.
 """
+
 import html
 import re
 
@@ -129,8 +130,10 @@ def _html(text, refs):
         source = html.escape(str(citation.get("sourceName") or citation.get("sourceUri") or "知识库"))
         quote = html.escape(excerpt(citation.get("excerpt") or citation.get("content") or ""))
         block = ['<li class="answer-citation">']
-        block.append('<div class="answer-citation-head">[%s] %s<span class="answer-citation-source">%s</span></div>'
-                     % (html.escape(str(citation.get("index") or "·")), title, source))
+        block.append(
+            '<div class="answer-citation-head">[%s] %s<span class="answer-citation-source">%s</span></div>'
+            % (html.escape(str(citation.get("index") or "·")), title, source)
+        )
         if quote:
             block.append('<blockquote class="answer-citation-excerpt">%s</blockquote>' % quote)
         block.append("</li>")

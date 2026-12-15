@@ -74,9 +74,20 @@ class QueryEngine:
         self.rerank_semaphore = asyncio.Semaphore(max(1, settings.reranker_concurrency))
         self.rewriter = QueryRewriter()
 
-    async def query(self, qid, kb, q, topk, permission_tags=None, generate=True,
-                    answer_format=DEFAULT_ANSWER_FORMAT, policy_override=None, progress=None,
-                    min_score=None, include_recall_content=False):
+    async def query(
+        self,
+        qid,
+        kb,
+        q,
+        topk,
+        permission_tags=None,
+        generate=True,
+        answer_format=DEFAULT_ANSWER_FORMAT,
+        policy_override=None,
+        progress=None,
+        min_score=None,
+        include_recall_content=False,
+    ):
         """Run the pipeline: recall → fusion → rerank, then generation unless `generate` is off.
 
         `generate=False` gives the retrieval-only shape the evaluation center needs — the same
@@ -105,18 +116,20 @@ class QueryEngine:
             rewritten = [normalized]
         rewrite_ms = int((time.perf_counter() - rewrite_started) * 1000)
         if progress is not None:
-            await progress({
-                "type": "stage",
-                "stage": {
-                    "key": "rewrite",
-                    "label": "查询改写",
-                    "status": "done",
-                    "latencyMs": rewrite_ms,
-                    "inputCount": 1,
-                    "outputCount": len(rewritten),
-                    "detail": {"variants": rewritten, "enabled": bool(getattr(policy.rewrite, "enabled", True))},
-                },
-            })
+            await progress(
+                {
+                    "type": "stage",
+                    "stage": {
+                        "key": "rewrite",
+                        "label": "查询改写",
+                        "status": "done",
+                        "latencyMs": rewrite_ms,
+                        "inputCount": 1,
+                        "outputCount": len(rewritten),
+                        "detail": {"variants": rewritten, "enabled": bool(getattr(policy.rewrite, "enabled", True))},
+                    },
+                }
+            )
         route = self.router.route(q, enabled=policy.route.enabled, defaultStrategies=policy.route.defaultStrategies)
         strategies = list(effective_strategies(policy, route["strategies"]))
         # The library's declared channels are a floor, not a suggestion: the router may add
@@ -129,23 +142,25 @@ class QueryEngine:
                     strategies.append(name)
 
         if progress is not None:
-            await progress({
-                "type": "stage",
-                "stage": {
-                    "key": "route",
-                    "label": "意图路由",
-                    "status": "done",
-                    "latencyMs": None,
-                    "inputCount": 1,
-                    "outputCount": len(strategies),
-                    "detail": {
-                        "questionType": route.get("questionType") or "DEFAULT",
-                        "strategies": strategies,
-                        "reason": route.get("reason"),
-                        "enabled": bool(getattr(policy.route, "enabled", False)),
+            await progress(
+                {
+                    "type": "stage",
+                    "stage": {
+                        "key": "route",
+                        "label": "意图路由",
+                        "status": "done",
+                        "latencyMs": None,
+                        "inputCount": 1,
+                        "outputCount": len(strategies),
+                        "detail": {
+                            "questionType": route.get("questionType") or "DEFAULT",
+                            "strategies": strategies,
+                            "reason": route.get("reason"),
+                            "enabled": bool(getattr(policy.route, "enabled", False)),
+                        },
                     },
-                },
-            })
+                }
+            )
         retrieval_started = time.perf_counter()
         result_sets, retrieval_diagnostics, used_rewrite = await self._recall(
             kb, rewritten, strategies, topk, permission_tags, policy
@@ -153,34 +168,38 @@ class QueryEngine:
         retrieval_ms = int((time.perf_counter() - retrieval_started) * 1000)
         if progress is not None:
             recall_counts = {name: len(items) for name, items in result_sets.items()}
-            await progress({
-                "type": "stage",
-                "stage": {
-                    "key": "recall",
-                    "label": "多通道召回",
-                    "status": "done",
-                    "latencyMs": retrieval_ms,
-                    "inputCount": 1,
-                    "outputCount": sum(recall_counts.values()),
-                    "detail": {
-                        "sizes": recall_sizes(policy, topk),
-                        "counts": recall_counts,
-                        "channelLatencyMs": retrieval_diagnostics.get("channelLatencyMs", {}),
+            await progress(
+                {
+                    "type": "stage",
+                    "stage": {
+                        "key": "recall",
+                        "label": "多通道召回",
+                        "status": "done",
+                        "latencyMs": retrieval_ms,
+                        "inputCount": 1,
+                        "outputCount": sum(recall_counts.values()),
+                        "detail": {
+                            "sizes": recall_sizes(policy, topk),
+                            "counts": recall_counts,
+                            "channelLatencyMs": retrieval_diagnostics.get("channelLatencyMs", {}),
+                        },
                     },
-                },
-            })
-            await progress({
-                "type": "stage",
-                "stage": {
-                    "key": "acl_filter",
-                    "label": "ACL 与状态过滤",
-                    "status": "done",
-                    "latencyMs": None,
-                    "inputCount": None,
-                    "outputCount": sum(recall_counts.values()),
-                    "detail": retrieval_diagnostics.get("filters", {}),
-                },
-            })
+                }
+            )
+            await progress(
+                {
+                    "type": "stage",
+                    "stage": {
+                        "key": "acl_filter",
+                        "label": "ACL 与状态过滤",
+                        "status": "done",
+                        "latencyMs": None,
+                        "inputCount": None,
+                        "outputCount": sum(recall_counts.values()),
+                        "detail": retrieval_diagnostics.get("filters", {}),
+                    },
+                }
+            )
 
         fusion_weights = channel_weights(policy)
         fusion_started = time.perf_counter()
@@ -213,23 +232,25 @@ class QueryEngine:
             ]
         fusion_ms = int((time.perf_counter() - fusion_started) * 1000)
         if progress is not None:
-            await progress({
-                "type": "stage",
-                "stage": {
-                    "key": "fusion",
-                    "label": "RRF 融合",
-                    "status": "done",
-                    "latencyMs": fusion_ms,
-                    "inputCount": sum(len(items) for items in result_sets.values()),
-                    "outputCount": len(candidates),
-                    "detail": {
-                        "algorithm": "weighted_rrf",
-                        "k": policy.fusion.rrfK,
-                        "weights": fusion_weights,
-                        "qualitySignals": signal_weights,
+            await progress(
+                {
+                    "type": "stage",
+                    "stage": {
+                        "key": "fusion",
+                        "label": "RRF 融合",
+                        "status": "done",
+                        "latencyMs": fusion_ms,
+                        "inputCount": sum(len(items) for items in result_sets.values()),
+                        "outputCount": len(candidates),
+                        "detail": {
+                            "algorithm": "weighted_rrf",
+                            "k": policy.fusion.rrfK,
+                            "weights": fusion_weights,
+                            "qualitySignals": signal_weights,
+                        },
                     },
-                },
-            })
+                }
+            )
         fused_snapshot = [dict(c) for c in candidates]
         fusion_rank = {str(c.get("id")): rank for rank, c in enumerate(fused_snapshot, 1)}
         channel_ranks = {}
@@ -270,31 +291,31 @@ class QueryEngine:
             )
 
         if progress is not None:
-            await progress({
-                "type": "stage",
-                "stage": {
-                    "key": "rerank",
-                    "label": "重排",
-                    "status": "done",
-                    "latencyMs": rerank_ms,
-                    "inputCount": rerank_input_count,
-                    "outputCount": rerank_output_count,
-                    "detail": {
-                        "reranker": reranker.name,
-                        "enabled": bool(policy.rerank.enabled),
-                        "topN": policy.rerank.topN,
+            await progress(
+                {
+                    "type": "stage",
+                    "stage": {
+                        "key": "rerank",
+                        "label": "重排",
+                        "status": "done",
+                        "latencyMs": rerank_ms,
+                        "inputCount": rerank_input_count,
+                        "outputCount": rerank_output_count,
+                        "detail": {
+                            "reranker": reranker.name,
+                            "enabled": bool(policy.rerank.enabled),
+                            "topN": policy.rerank.topN,
+                        },
+                        "errors": rerank_errors,
                     },
-                    "errors": rerank_errors,
-                },
-            })
+                }
+            )
         # The score floor is applied after reranking, not before: a candidate that only looks
         # weak before reranking may be exactly the one the reranker promotes, and dropping it
         # early would change the ordering for every caller, including those that set no floor.
         # Filtering here also keeps `recall` honest — it reports what was actually found.
         if min_score is not None:
-            candidates = [
-                c for c in candidates if float(c.get("score") or 0.0) >= float(min_score)
-            ]
+            candidates = [c for c in candidates if float(c.get("score") or 0.0) >= float(min_score)]
 
         # Retrieval-only callers (evaluation runs, the retrieval test page) must not pay for
         # generation: measuring recall latency with an LLM call inside it measures the wrong thing.
@@ -330,18 +351,20 @@ class QueryEngine:
         ]
 
         if progress is not None:
-            await progress({
-                "type": "stage",
-                "stage": {
-                    "key": "context",
-                    "label": "上下文装配",
-                    "status": "done",
-                    "latencyMs": None,
-                    "inputCount": len(candidates),
-                    "outputCount": len(selected_context),
-                    "detail": {"chars": len(context), "maxChars": policy.answer.contextMaxChars},
-                },
-            })
+            await progress(
+                {
+                    "type": "stage",
+                    "stage": {
+                        "key": "context",
+                        "label": "上下文装配",
+                        "status": "done",
+                        "latencyMs": None,
+                        "inputCount": len(candidates),
+                        "outputCount": len(selected_context),
+                        "detail": {"chars": len(context), "maxChars": policy.answer.contextMaxChars},
+                    },
+                }
+            )
         llm_started = time.perf_counter()
         if not generate:
             # Gates stay in the payload as explicit "not run" rather than absent keys, so a
@@ -376,9 +399,7 @@ class QueryEngine:
             else:
                 answer = await self._generate_streaming(llm, self._prompt(q, context), progress)
             model = llm.name
-            verification = AnswerEvidenceGate(policy.answer.faithfulnessMin).verify(
-                answer, citations, evidence_pool
-            )
+            verification = AnswerEvidenceGate(policy.answer.faithfulnessMin).verify(answer, citations, evidence_pool)
             structured_verification = StructuredAnswerGate(policy.answer.entailmentMin).verify(
                 answer, citations, evidence_pool
             )
@@ -388,35 +409,39 @@ class QueryEngine:
             answer = qualification.pop("deliveredAnswer")
             llm_ms = int((time.perf_counter() - llm_started) * 1000)
         if progress is not None:
-            await progress({
-                "type": "stage",
-                "stage": {
-                    "key": "llm",
-                    "label": "答案生成",
-                    "status": "done",
-                    "latencyMs": llm_ms,
-                    "inputCount": len(selected_context),
-                    "outputCount": 1 if candidates else 0,
-                    "detail": {"model": model},
-                },
-            })
-            await progress({
-                "type": "stage",
-                "stage": {
-                    "key": "citation",
-                    "label": "引用校验",
-                    "status": "done",
-                    "latencyMs": None,
-                    "inputCount": len(evidence_pool),
-                    "outputCount": len(citations),
-                    "detail": {
-                        "evidenceGate": verification.get("gateStatus"),
-                        "structuredGate": structured_verification.get("gateStatus"),
-                        "finalGate": qualification.get("gateStatus"),
-                        "policyVersion": qualification.get("policyVersion"),
+            await progress(
+                {
+                    "type": "stage",
+                    "stage": {
+                        "key": "llm",
+                        "label": "答案生成",
+                        "status": "done",
+                        "latencyMs": llm_ms,
+                        "inputCount": len(selected_context),
+                        "outputCount": 1 if candidates else 0,
+                        "detail": {"model": model},
                     },
-                },
-            })
+                }
+            )
+            await progress(
+                {
+                    "type": "stage",
+                    "stage": {
+                        "key": "citation",
+                        "label": "引用校验",
+                        "status": "done",
+                        "latencyMs": None,
+                        "inputCount": len(evidence_pool),
+                        "outputCount": len(citations),
+                        "detail": {
+                            "evidenceGate": verification.get("gateStatus"),
+                            "structuredGate": structured_verification.get("gateStatus"),
+                            "finalGate": qualification.get("gateStatus"),
+                            "policyVersion": qualification.get("policyVersion"),
+                        },
+                    },
+                }
+            )
         total_ms = int((time.perf_counter() - total_started) * 1000)
 
         recall_counts = {name: len(items) for name, items in result_sets.items()}

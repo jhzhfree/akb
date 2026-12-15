@@ -36,6 +36,7 @@ import java.util.UUID;
  * endpoints address a connector by its own id and the interceptor can only read a {@code kb}
  * path variable.</p>
  */
+/** Manages connector configuration and synchronization. */
 @Service
 public class ConnectorService {
 

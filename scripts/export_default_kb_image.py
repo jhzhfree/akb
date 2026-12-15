@@ -9,45 +9,79 @@ The image is MySQL rows plus the uploaded source files. The vector/lexical/graph
 indexes are not copied: they are rebuildable views, and loading the image ends with
 a blue/green rebuild so the new environment ends up with its own indexes.
 """
+
 import os
 import subprocess
 import sys
 
-OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                   "deploy", "seed", "enterprise-kb-demo")
-SOURCE_FILES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                            "backend", "data", "source-files")
-MYSQL = ["docker", "exec", "kos-dev-mysql", "mysqldump", "-uknowledge", "-pknowledge123",
-         "--single-transaction", "--skip-extended-insert", "--no-create-info",
-         "--no-tablespaces", "--skip-triggers", "knowledge_os"]
+OUT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "deploy", "seed", "enterprise-kb-demo")
+SOURCE_FILES = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend", "data", "source-files"
+)
+MYSQL = [
+    "docker",
+    "exec",
+    "kos-dev-mysql",
+    "mysqldump",
+    "-uknowledge",
+    "-pknowledge123",
+    "--single-transaction",
+    "--skip-extended-insert",
+    "--no-create-info",
+    "--no-tablespaces",
+    "--skip-triggers",
+    "knowledge_os",
+]
 
 # Tables that carry the knowledge base id directly.
 KB_TABLES = [
-    "t_kb_scenario", "t_chunk_policy", "t_source", "t_claim",
-    "t_knowledge_card", "t_evidence", "t_exact_evidence_binding", "t_entity",
-    "t_entity_alias", "t_entity_facet", "t_entity_acl_scope", "t_relation",
-    "t_relation_facet", "t_relation_acl_scope", "t_knowledge_conflict", "t_adjudication_assessment",
-    "t_knowledge_review", "t_knowledge_version", "t_derivation_rule",
-    "t_index_outbox", "t_index_schema_release", "t_index_schema_snapshot_audit",
-    "t_index_acl_manifest", "t_index_graph_manifest", "t_index_graph_evidence_manifest",
-    "t_index_graph_facet_manifest", "t_ingestion_run", "t_task_run", "t_schema_release",
-    "t_schema_type", "t_connector_source",
+    "t_kb_scenario",
+    "t_chunk_policy",
+    "t_source",
+    "t_claim",
+    "t_knowledge_card",
+    "t_evidence",
+    "t_exact_evidence_binding",
+    "t_entity",
+    "t_entity_alias",
+    "t_entity_facet",
+    "t_entity_acl_scope",
+    "t_relation",
+    "t_relation_facet",
+    "t_relation_acl_scope",
+    "t_knowledge_conflict",
+    "t_adjudication_assessment",
+    "t_knowledge_review",
+    "t_knowledge_version",
+    "t_derivation_rule",
+    "t_index_outbox",
+    "t_index_schema_release",
+    "t_index_schema_snapshot_audit",
+    "t_index_acl_manifest",
+    "t_index_graph_manifest",
+    "t_index_graph_evidence_manifest",
+    "t_index_graph_facet_manifest",
+    "t_ingestion_run",
+    "t_task_run",
+    "t_schema_release",
+    "t_schema_type",
+    "t_connector_source",
 ]
 
 # Tables reached through one hop from a knowledge-base-scoped row.
 LINKED_TABLES = {
     "t_source_version": "source_id in (select id from t_source where knowledge_base_id between {a} and {b})",
     "t_document": "source_version_id in (select id from t_source_version where source_id in "
-                  "(select id from t_source where knowledge_base_id between {a} and {b}))",
+    "(select id from t_source where knowledge_base_id between {a} and {b}))",
     "t_content_unit": "document_id in (select id from t_document where source_version_id in "
-                      "(select id from t_source_version where source_id in "
-                      "(select id from t_source where knowledge_base_id between {a} and {b})))",
+    "(select id from t_source_version where source_id in "
+    "(select id from t_source where knowledge_base_id between {a} and {b})))",
     "t_claim_evidence": "claim_code in (select claim_code from t_claim where knowledge_base_id between {a} and {b})",
     "t_claim_entity": "claim_code in (select claim_code from t_claim where knowledge_base_id between {a} and {b})",
     "t_card_entity": "knowledge_code in (select knowledge_code from t_knowledge_card "
-                     "where knowledge_base_id between {a} and {b})",
+    "where knowledge_base_id between {a} and {b})",
     "t_knowledge_evidence": "knowledge_code in (select knowledge_code from t_knowledge_card "
-                            "where knowledge_base_id between {a} and {b})",
+    "where knowledge_base_id between {a} and {b})",
     "t_ingestion_event": "run_id in (select id from t_ingestion_run where knowledge_base_id between {a} and {b})",
     "t_entity_facet_evidence": "evidence_id in (select id from t_evidence where knowledge_base_id between {a} and {b})",
     "t_relation_facet_evidence": "evidence_id in (select id from t_evidence where knowledge_base_id between {a} and {b})",
@@ -55,10 +89,16 @@ LINKED_TABLES = {
 
 
 def has_column(table, column):
-    query = ("select count(*) from information_schema.columns where table_schema='knowledge_os' "
-             "and table_name='%s' and column_name='%s'" % (table, column))
-    out = subprocess.run(["docker", "exec", "kos-dev-mysql", "mysql", "-N", "-uknowledge",
-                          "-pknowledge123", "-e", query], capture_output=True, text=True, check=True)
+    query = (
+        "select count(*) from information_schema.columns where table_schema='knowledge_os' "
+        "and table_name='%s' and column_name='%s'" % (table, column)
+    )
+    out = subprocess.run(
+        ["docker", "exec", "kos-dev-mysql", "mysql", "-N", "-uknowledge", "-pknowledge123", "-e", query],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
     return out.stdout.strip().endswith("1")
 
 

@@ -28,6 +28,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+/** Exposes identity-bound knowledge discovery and retrieval to registered employee workloads. */
 @RestController
 @RequestMapping("/api/v1/external/employee")
 public class OctopEmployeeController {

@@ -105,8 +105,12 @@ class AnswerQualification:
                 # Nothing reached SUPPORTED, so no sentence can rebuild the answer. The gate is
                 # still PARTIAL (uncertain, not contradicted), so the status stays PARTIAL with
                 # every claim marked as not delivered instead of collapsing to BLOCKED.
-                return "PARTIAL", StructuredAnswerGate.safe_answer(original, structured), \
-                    ["PARTIAL_CLAIM_SUPPORT"], set()
+                return (
+                    "PARTIAL",
+                    StructuredAnswerGate.safe_answer(original, structured),
+                    ["PARTIAL_CLAIM_SUPPORT"],
+                    set(),
+                )
             return self._render(
                 original,
                 rows,

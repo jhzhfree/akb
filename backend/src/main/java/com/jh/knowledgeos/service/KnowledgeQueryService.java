@@ -1,6 +1,7 @@
 package com.jh.knowledgeos.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jh.knowledgeos.common.AnswerFormat;
 import com.jh.knowledgeos.common.PlatformEventTypes;
 import com.jh.knowledgeos.domain.QueryTraceRecord;
 import com.jh.knowledgeos.domain.User;
@@ -68,6 +69,38 @@ public class KnowledgeQueryService {
         long clientLatencyMs = System.currentTimeMillis() - startedAt;
         persistAndAnnounce(queryId, payload, response, clientLatencyMs);
         return response;
+    }
+
+    @Transactional
+    public Map<String, Object> retrieve(Map<String, Object> request) throws Exception {
+        Map<String, Object> response = query(request);
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("queryId", response.get("queryId"));
+        result.put("rewrittenQueries", response.get("rewrittenQueries"));
+        result.put("router", response.get("router"));
+        result.put("recall", response.get("recall"));
+        result.put("candidates", response.get("candidates"));
+        result.put("reranker", response.get("reranker"));
+        result.put("fusion", response.get("fusion"));
+        result.put("trace", response.get("trace"));
+        return result;
+    }
+
+    @Transactional
+    public Map<String, Object> answer(Map<String, Object> request) throws Exception {
+        Map<String, Object> response = query(request);
+        Map<String, Object> result = new LinkedHashMap<String, Object>();
+        result.put("queryId", response.get("queryId"));
+        // 实际生效的交付格式要回传：界面上选的是用户点的，这里回的是服务端认下来的那个，
+        // 传了认不出来的取值时二者不一致，前端据此如实显示。
+        result.put("answerFormat", AnswerFormat.normalize(response.get("answerFormat") == null ? null
+            : String.valueOf(response.get("answerFormat"))));
+        result.put("answer", response.get("answer"));
+        result.put("citations", response.get("citations"));
+        result.put("confidence", response.get("confidence"));
+        result.put("model", response.get("model"));
+        result.put("trace", response.get("trace"));
+        return result;
     }
 
     /**

@@ -1,4 +1,4 @@
-# AI 原生企业知识库平台 1.1.0
+# AI 原生企业知识库平台 1.1.1
 
 GitHub 仓库：`https://github.com/jhzhfree/llmkb`
 
@@ -54,7 +54,7 @@ make up
 4. [调试与测试手册](docs/DEBUGGING-TESTING-GUIDE.md)
 5. [常见改动 Playbook](docs/CHANGE-PLAYBOOK.md)
 
-发版与交付说明（版本 1.1.0）：
+发版与交付说明（版本 1.1.1）：
 
 - [V1.1 功能发布说明](docs/V1.1-RELEASE-NOTES.md)（做什么、验收标准、约束、下个版本方向）
 - [V1.1 发版清单与交付说明](docs/V1.1-RELEASE-MANIFEST.md)（功能清单与实现程度/限制、部署方式、升级包类型、交付形态）

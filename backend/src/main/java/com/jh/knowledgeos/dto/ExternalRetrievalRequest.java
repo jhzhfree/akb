@@ -6,6 +6,7 @@ import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.Pattern;
 import javax.validation.constraints.Size;
 
+/** Describes the supported inputs for external knowledge retrieval. */
 public class ExternalRetrievalRequest {
     @NotBlank
     @Pattern(regexp = "KB_[A-Za-z0-9_-]{1,124}")

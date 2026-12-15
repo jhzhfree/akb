@@ -5,16 +5,16 @@
 # 只处理应用镜像（ai-service / backend / frontend），中间件镜像不动。
 #
 # 用法：
-#   ./scripts/release-push.sh                  # 三个应用镜像全量重建 + 推送，tag 保持 1.1.0
+#   ./scripts/release-push.sh                  # 三个应用镜像全量重建 + 推送，tag 保持 1.1.1
 #   ./scripts/release-push.sh frontend         # 只做前端（改动只涉及前端时用这个，几十秒）
 #   ./scripts/release-push.sh frontend backend
-#   VERSION=1.4.0 ./scripts/release-push.sh    # 换个版本号（默认 1.1.0 = 版本不变）
+#   VERSION=1.4.0 ./scripts/release-push.sh    # 换个版本号（默认 1.1.1 = 版本不变）
 #   PUSH=0 ./scripts/release-push.sh           # 只构建 + 打 tag，不推送（先本地验证）
 #   BACKUP=0 ./scripts/release-push.sh         # 不做旧镜像备份（默认备份，见下）
 #   DRY_RUN=1 ./scripts/release-push.sh        # 只打印将要执行的命令，不真跑
 #
 # 环境变量：
-#   VERSION   镜像 tag，默认 1.1.0。「版本不变」= 不覆盖它，registry 上的同名 tag 会被新镜像覆盖
+#   VERSION   镜像 tag，默认 1.1.1。「版本不变」= 不覆盖它，registry 上的同名 tag 会被新镜像覆盖
 #   REGISTRY  registry 地址，默认 192.168.22.6:5000（HTTP，需在 /etc/docker/daemon.json 的 insecure-registries 里）
 #   SERVICES  要处理的服务（空格分隔），默认 "frontend ai-service backend"；命令行参数优先
 #   PUSH      1=推送（默认），0=只构建
@@ -29,7 +29,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
 cd "$ROOT"
 
-VERSION="${VERSION:-1.1.0}"
+VERSION="${VERSION:-1.1.1}"
 REGISTRY="${REGISTRY:-192.168.22.6:5000}"
 PUSH="${PUSH:-1}"
 BACKUP="${BACKUP:-1}"

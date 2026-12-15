@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 import com.jh.knowledgeos.service.KnowledgeLifecycleService;
 
+/** Exposes knowledge lifecycle, revision, and expiry operations. */
 @RestController
 @RequestMapping("/api/knowledge")
 @CrossOrigin

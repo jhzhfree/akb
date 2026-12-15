@@ -59,9 +59,11 @@ class Client:
         return payload
 
     def login(self, username: str, password: str) -> None:
-        payload = self._unwrap(self.session.post(
-            self.base_url + "/api/auth/login",
-            json={"username": username, "password": password}, timeout=30))
+        payload = self._unwrap(
+            self.session.post(
+                self.base_url + "/api/auth/login", json={"username": username, "password": password}, timeout=30
+            )
+        )
         token = payload.get("token") if isinstance(payload, dict) else None
         if not token:
             raise SystemExit("登录成功但未返回 token")
@@ -119,13 +121,15 @@ def parse_eval(md: Path, dataset_dir: Path) -> dict[str, Any]:
         source_names: list[str] = []
         for part in re.split(r"[、,，/]|(?:\s+)", hits):
             source_names.extend(resolve_source_names(part, dataset_dir))
-        cases.append({
-            "question": clean_question(question),
-            "expectedObjectCodes": sorted(set(source_names)),
-            "expectedAnswer": expected,
-            "tags": [level, case_code.rsplit("-", 1)[0]],
-            "difficulty": level,
-        })
+        cases.append(
+            {
+                "question": clean_question(question),
+                "expectedObjectCodes": sorted(set(source_names)),
+                "expectedAnswer": expected,
+                "tags": [level, case_code.rsplit("-", 1)[0]],
+                "difficulty": level,
+            }
+        )
     title = md.read_text(encoding="utf-8").splitlines()[0].lstrip("# ").strip()
     return {"name": title, "description": "来源：%s" % md.relative_to(REPO_ROOT), "cases": cases}
 
@@ -134,8 +138,10 @@ def import_eval(client: Client, kb_id: int, kb_name: str, payload: dict[str, Any
     datasets = client.get("/api/knowledge/evaluations/datasets/%s" % kb_id) or []
     dataset = next((item for item in datasets if item.get("name") == payload["name"]), None)
     if dataset is None:
-        dataset = client.post("/api/knowledge/evaluations/datasets/%s" % kb_id, {
-            "name": payload["name"], "description": payload["description"]})
+        dataset = client.post(
+            "/api/knowledge/evaluations/datasets/%s" % kb_id,
+            {"name": payload["name"], "description": payload["description"]},
+        )
     code = dataset.get("code") or dataset.get("datasetCode")
     # 幂等：先清掉旧用例，避免重复执行时越积越多
     for existing in client.get("/api/knowledge/evaluations/datasets/%s/cases" % code) or []:
@@ -149,9 +155,10 @@ def import_eval(client: Client, kb_id: int, kb_name: str, payload: dict[str, Any
             continue
         client.post("/api/knowledge/evaluations/datasets/%s/cases" % code, case)
         imported += 1
-    print("  · %s（kb=%s，数据集 %s）：%d 条测试语句%s"
-          % (kb_name, kb_id, code, imported,
-             "，跳过 %d 条无期望命中的拒答用例" % skipped if skipped else ""))
+    print(
+        "  · %s（kb=%s，数据集 %s）：%d 条测试语句%s"
+        % (kb_name, kb_id, code, imported, "，跳过 %d 条无期望命中的拒答用例" % skipped if skipped else "")
+    )
     return imported
 
 
@@ -184,12 +191,10 @@ def main() -> int:
         SCENARIO_DIR.mkdir(parents=True, exist_ok=True)
         target = SCENARIO_DIR / ("%s.eval.json" % directory_name)
         target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        print("== %s：解析 %d 条测试语句 -> %s" % (fallback_name, len(payload["cases"]),
-                                                 target.relative_to(REPO_ROOT)))
+        print("== %s：解析 %d 条测试语句 -> %s" % (fallback_name, len(payload["cases"]), target.relative_to(REPO_ROOT)))
         if args.parse_only:
             continue
-        base = next((item for item in bases
-                     if str(item.get("name")) == fallback_name), None)
+        base = next((item for item in bases if str(item.get("name")) == fallback_name), None)
         if base is None:
             print("  ! 未找到知识库「%s」，跳过导入" % fallback_name)
             continue

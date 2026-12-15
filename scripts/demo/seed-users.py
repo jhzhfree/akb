@@ -21,14 +21,34 @@ import requests
 
 # 演示账号：一个角色一个人，覆盖全部五类角色。姓名沿用数据集的虚构主体「蓝湖科技」。
 DEMO_USERS = [
-    {"username": "kb-admin", "displayName": "陈静（知识管理员）", "role": "KNOWLEDGE_ADMIN",
-     "email": "chenjing@lanhu.demo", "note": "知识域全功能：生成（含连接器、裁决、衍生）+ 检索（含策略、评测）"},
-    {"username": "kb-operator", "displayName": "李伟（知识运营员）", "role": "KNOWLEDGE_OPERATOR",
-     "email": "liwei@lanhu.demo", "note": "简化知识生成：导入文档、查看知识对象、检索；不含裁决与衍生"},
-    {"username": "kb-auditor", "displayName": "王芳（知识审核员）", "role": "KNOWLEDGE_AUDITOR",
-     "email": "wangfang@lanhu.demo", "note": "知识运营员 + 知识裁决 + 知识测评"},
-    {"username": "kb-viewer", "displayName": "赵敏（知识浏览员）", "role": "KNOWLEDGE_VIEWER",
-     "email": "zhaomin@lanhu.demo", "note": "只读：知识工作台（总览 / 资产 / 版本 / 质量）与知识检索"},
+    {
+        "username": "kb-admin",
+        "displayName": "陈静（知识管理员）",
+        "role": "KNOWLEDGE_ADMIN",
+        "email": "chenjing@lanhu.demo",
+        "note": "知识域全功能：生成（含连接器、裁决、衍生）+ 检索（含策略、评测）",
+    },
+    {
+        "username": "kb-operator",
+        "displayName": "李伟（知识运营员）",
+        "role": "KNOWLEDGE_OPERATOR",
+        "email": "liwei@lanhu.demo",
+        "note": "简化知识生成：导入文档、查看知识对象、检索；不含裁决与衍生",
+    },
+    {
+        "username": "kb-auditor",
+        "displayName": "王芳（知识审核员）",
+        "role": "KNOWLEDGE_AUDITOR",
+        "email": "wangfang@lanhu.demo",
+        "note": "知识运营员 + 知识裁决 + 知识测评",
+    },
+    {
+        "username": "kb-viewer",
+        "displayName": "赵敏（知识浏览员）",
+        "role": "KNOWLEDGE_VIEWER",
+        "email": "zhaomin@lanhu.demo",
+        "note": "只读：知识工作台（总览 / 资产 / 版本 / 质量）与知识检索",
+    },
 ]
 
 ADMIN = {"username": "admin", "displayName": "系统管理员", "role": "ADMIN", "email": "admin@demo.local"}
@@ -44,17 +64,21 @@ class Client:
 
     def unwrap(self, response: requests.Response) -> Any:
         if response.status_code >= 400:
-            raise SystemExit("API %s %s 失败（%s）：%s"
-                             % (response.request.method, response.request.path_url,
-                                response.status_code, response.text[:300]))
+            raise SystemExit(
+                "API %s %s 失败（%s）：%s"
+                % (response.request.method, response.request.path_url, response.status_code, response.text[:300])
+            )
         body = response.json()
         if isinstance(body, dict) and body.get("success") is False:
             raise SystemExit("API 返回失败：%s" % (body.get("message") or body))
         return body.get("data") if isinstance(body, dict) and "data" in body else body
 
     def login(self, username: str, password: str) -> dict[str, Any]:
-        data = self.unwrap(self.session.post(self.url("/api/auth/login"),
-                                             json={"username": username, "password": password}, timeout=30))
+        data = self.unwrap(
+            self.session.post(
+                self.url("/api/auth/login"), json={"username": username, "password": password}, timeout=30
+            )
+        )
         token = (data or {}).get("token")
         if not token:
             raise SystemExit("登录成功但未返回 token")
@@ -69,8 +93,9 @@ class Client:
         return self.unwrap(self.session.post(self.url("/api/users"), json=payload, timeout=30))
 
     def reset_password(self, user_id: Any, password: str) -> None:
-        self.unwrap(self.session.post(self.url("/api/users/%s/password" % user_id),
-                                      json={"password": password}, timeout=30))
+        self.unwrap(
+            self.session.post(self.url("/api/users/%s/password" % user_id), json={"password": password}, timeout=30)
+        )
 
 
 def main() -> int:

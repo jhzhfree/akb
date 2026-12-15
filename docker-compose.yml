@@ -30,17 +30,16 @@ services:
       timeout: 3s
       retries: 10
   elasticsearch:
-    image: docker.elastic.co/elasticsearch/elasticsearch:9.5.3
+    image: ${AKB_ELASTICSEARCH_IMAGE:-elasticsearch:9.5.3}
     environment:
       discovery.type: single-node
-      DISABLE_INSTALL_DEMO_CONFIG: 'true'
-      # ES 9 的安全默认开启，DISABLE_SECURITY_PLUGIN 对它无效（已移除）；
-      # 用官方变量名显式给出 elastic 的初始密码，健康检查也用它探活。
-      ELASTICSEARCH_INITIAL_ADMIN_PASSWORD: ${ELASTICSEARCH_INITIAL_ADMIN_PASSWORD:-eucwdo0h4IlxoHdErDsa}
-      ELASTICSEARCH_JAVA_OPTS: -Xms1g -Xmx1g
+      xpack.security.enabled: 'true'
+      xpack.security.autoconfiguration.enabled: 'false'
+      xpack.security.http.ssl.enabled: 'false'
+      ELASTIC_PASSWORD: ${ELASTICSEARCH_INITIAL_ADMIN_PASSWORD:-eucwdo0h4IlxoHdErDsa}
+      ES_JAVA_OPTS: -Xms1g -Xmx1g
     ports:
-    - 9200:9200
-    - 9600:9600
+    - 127.0.0.1:9200:9200
     volumes:
     - elasticsearch_data:/usr/share/elasticsearch/data
     ulimits:
@@ -54,7 +53,7 @@ services:
       # 安全开启后匿名探活必然 401；$$ 是转义，让变量在容器内展开而不是在主机侧被替换。
       test:
       - CMD-SHELL
-      - curl -fsS -u elastic:$$ELASTICSEARCH_INITIAL_ADMIN_PASSWORD http://127.0.0.1:9200/_cluster/health >/dev/null
+      - curl -fsS -u elastic:$$ELASTIC_PASSWORD http://127.0.0.1:9200/_cluster/health >/dev/null
       interval: 10s
       timeout: 5s
       retries: 30
@@ -78,7 +77,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 30
-    container_name: milvus-standalone
     environment:
       ETCD_ENDPOINTS: milvus-etcd:2379
       MINIO_ADDRESS: milvus-minio:9000
@@ -105,17 +103,19 @@ services:
       timeout: 5s
       retries: 20
   ai-service:
-    image: knowledge-os/ai-service:${VERSION:-1.1.0}
+    image: ${IMAGE_PREFIX:-knowledge-os}/ai-service:${VERSION:-1.1.1}
     build:
       context: ./ai-service
       args:
         INSTALL_ML: ${INSTALL_ML:-false}
     env_file:
-    - .env
+    - ${AKB_DEV_ENV_FILE:-.env}
     environment:
       KNOWLEDGE_DATA_DIR: /app/data
       NEO4J_URI: bolt://neo4j:7687
-      ELASTICSEARCH_URL: http://elasticsearch:9200
+      ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:-http://elasticsearch:9200}
+      ELASTICSEARCH_USERNAME: ${ELASTICSEARCH_USERNAME:-elastic}
+      ELASTICSEARCH_PASSWORD: ${ELASTICSEARCH_PASSWORD:-${ELASTICSEARCH_INITIAL_ADMIN_PASSWORD:-eucwdo0h4IlxoHdErDsa}}
       MILVUS_URL: http://milvus:19530
     ports:
     - 12000:12000
@@ -141,10 +141,10 @@ services:
       timeout: 4s
       retries: 15
   backend:
-    image: knowledge-os/backend:${VERSION:-1.1.0}
+    image: ${IMAGE_PREFIX:-knowledge-os}/backend:${VERSION:-1.1.1}
     build: ./backend
     env_file:
-    - .env
+    - ${AKB_DEV_ENV_FILE:-.env}
     environment:
       DB_URL: jdbc:mysql://mysql:3306/knowledge_os?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
       REDIS_HOST: redis
@@ -206,7 +206,7 @@ services:
     depends_on:
     - prometheus
   frontend:
-    image: knowledge-os/frontend:${VERSION:-1.1.0}
+    image: ${IMAGE_PREFIX:-knowledge-os}/frontend:${VERSION:-1.1.1}
     build: ./frontend
     ports:
     - 8088:80
@@ -214,7 +214,6 @@ services:
       backend:
         condition: service_healthy
   milvus-etcd:
-    container_name: milvus-etcd
     image: quay.io/coreos/etcd:v3.5.18
     environment:
       ETCD_AUTO_COMPACTION_MODE: revision
@@ -235,14 +234,14 @@ services:
       timeout: 5s
       retries: 20
   milvus-minio:
-    container_name: milvus-minio
-    # docker hub 的 minio/minio 仓库已下线，改用官方维护的 quay 源；
-    # 该镜像只认 MINIO_ROOT_USER/ROOT_PASSWORD，旧的 ACCESS_KEY/SECRET_KEY 会被忽略并导致启动失败。
-    image: quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+    # Keep the existing volume and load the same MinIO release from an available registry.
+    image: ${AKB_MINIO_IMAGE:-bitnamilegacy/minio:2025.7.23-debian-12-r0}
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
-    command: minio server /minio_data --console-address :9001
+    user: "0:0"
+    entrypoint: ["minio"]
+    command: ["server", "/minio_data", "--console-address", ":9001"]
     volumes:
     - milvus_minio:/minio_data
     healthcheck:

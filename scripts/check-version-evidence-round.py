@@ -2,9 +2,15 @@ from pathlib import Path
 
 R = Path(__file__).resolve().parents[1]
 assert (R / "backend/src/main/resources/db/migration/V9__knowledge_version_history.sql").exists()
-mapper = (R / "backend/src/main/resources/mapper/KnowledgeMapper.xml").read_text()
-for token in ["snapshotKnowledgeObject", "listKnowledgeVersions", "contentUnitCode", "documentTitle"]:
-    assert token in mapper
+mapper_dir = R / "backend/src/main/resources/mapper"
+for name, tokens in {
+    "GovernanceMapper": ("snapshotKnowledgeObject",),
+    "KnowledgeObjectMapper": ("listKnowledgeVersions",),
+    "EvidenceMapper": ("contentUnitCode", "documentTitle"),
+}.items():
+    mapper = (mapper_dir / f"{name}.xml").read_text()
+    for token in tokens:
+        assert token in mapper, (name, token)
 read = (R / "backend/src/main/java/com/jh/knowledgeos/service/KnowledgeReadService.java").read_text()
 assert '"versions"' in read
 extract = (R / "backend/src/main/java/com/jh/knowledgeos/service/KnowledgeExtractionService.java").read_text()

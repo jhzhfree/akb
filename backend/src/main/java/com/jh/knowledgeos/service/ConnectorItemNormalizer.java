@@ -31,6 +31,7 @@ import java.util.regex.Pattern;
  * collapse all of that to plain text before anything consumes it, because a chunk carrying
  * {@code <p>} tags is unreadable for whoever reviews the source of a generated card.</p>
  */
+/** Maps connector-specific records to the shared item representation. */
 @Service
 public class ConnectorItemNormalizer {
 

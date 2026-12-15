@@ -65,7 +65,9 @@ class Client:
         return self.base_url + path
 
     def login(self, username: str, password: str) -> str:
-        response = self.session.post(self._url("/api/auth/login"), json={"username": username, "password": password}, timeout=30)
+        response = self.session.post(
+            self._url("/api/auth/login"), json={"username": username, "password": password}, timeout=30
+        )
         payload = self._unwrap(response)
         token = None
         for key in ("token", "accessToken", "access_token", "idToken"):
@@ -84,7 +86,10 @@ class Client:
     # ------------------------------------------------------------------ verbs
     def _unwrap(self, response: requests.Response) -> Any:
         if response.status_code >= 400:
-            raise SystemExit("API %s %s 失败（%s）：%s" % (response.request.method, response.request.path_url, response.status_code, response.text[:400]))
+            raise SystemExit(
+                "API %s %s 失败（%s）：%s"
+                % (response.request.method, response.request.path_url, response.status_code, response.text[:400])
+            )
         body = response.json()
         if isinstance(body, dict) and body.get("success") is False:
             raise SystemExit("API 返回失败：%s" % (body.get("message") or body))
@@ -94,7 +99,11 @@ class Client:
         return self._unwrap(self.session.get(self._url(path), params=params or None, timeout=60))
 
     def post(self, path: str, payload: Any | None = None, **params: Any) -> Any:
-        return self._unwrap(self.session.post(self._url(path), json=payload if payload is not None else {}, params=params or None, timeout=120))
+        return self._unwrap(
+            self.session.post(
+                self._url(path), json=payload if payload is not None else {}, params=params or None, timeout=120
+            )
+        )
 
     def put(self, path: str, payload: Any | None = None) -> Any:
         return self._unwrap(self.session.put(self._url(path), json=payload if payload is not None else {}, timeout=120))
@@ -108,7 +117,9 @@ class Client:
             data["authorityScore"] = str(authority)
         if permission_tags:
             data["permissionTags"] = permission_tags
-        response = self.session.post(self._url("/api/knowledge/documents/batch-upload"), files=form, data=data, timeout=300)
+        response = self.session.post(
+            self._url("/api/knowledge/documents/batch-upload"), files=form, data=data, timeout=300
+        )
         return self._unwrap(response)
 
 
@@ -129,12 +140,15 @@ def ensure_base(client: Client, scenario_key: str, schema: dict[str, Any]) -> tu
             continue
         print("  · 复用已存在的知识库：%s（id=%s）" % (name, base.get("id")))
         return base, align_scenario(client, base, scenario)
-    created = client.post("/api/knowledge/bases", {
-        "name": name,
-        "description": meta.get("description") or "",
-        "visibility": meta.get("visibility") or "PUBLIC",
-        "scenario": scenario,
-    })
+    created = client.post(
+        "/api/knowledge/bases",
+        {
+            "name": name,
+            "description": meta.get("description") or "",
+            "visibility": meta.get("visibility") or "PUBLIC",
+            "scenario": scenario,
+        },
+    )
     print("  · 已创建知识库：%s（id=%s，场景 %s）" % (name, created.get("id"), scenario))
     return created, scenario
 
@@ -154,22 +168,35 @@ def align_scenario(client: Client, base: dict[str, Any], scenario: str) -> str:
     applied = str(current.get("scenario") or "").strip().upper()
     if applied == scenario:
         return scenario
-    client.put("/api/knowledge/bases/%s" % kb_id, {
-        "name": base.get("name") or "",
-        "visibility": base.get("visibility") or "PUBLIC",
-        "ownerGroupId": base.get("ownerGroupId"),
-        "scenario": scenario,
-    })
-    print("  · 已将知识库 %s 的场景从 %s 对齐为 %s（重新下发该模板的切分 / 衍生 / 检索配置）"
-          % (base.get("name"), applied or "GENERAL", scenario))
+    client.put(
+        "/api/knowledge/bases/%s" % kb_id,
+        {
+            "name": base.get("name") or "",
+            "visibility": base.get("visibility") or "PUBLIC",
+            "ownerGroupId": base.get("ownerGroupId"),
+            "scenario": scenario,
+        },
+    )
+    print(
+        "  · 已将知识库 %s 的场景从 %s 对齐为 %s（重新下发该模板的切分 / 衍生 / 检索配置）"
+        % (base.get("name"), applied or "GENERAL", scenario)
+    )
     return scenario
 
 
-def upload_scenario(client: Client, kb_id: int, files: list[Path], batch_size: int, authority: float | None,
-                    permission_tags: str | None, wait: bool, timeout: int) -> list[dict[str, Any]]:
+def upload_scenario(
+    client: Client,
+    kb_id: int,
+    files: list[Path],
+    batch_size: int,
+    authority: float | None,
+    permission_tags: str | None,
+    wait: bool,
+    timeout: int,
+) -> list[dict[str, Any]]:
     batches: list[dict[str, Any]] = []
     for start in range(0, len(files), batch_size):
-        chunk = files[start:start + batch_size]
+        chunk = files[start : start + batch_size]
         result = client.upload_batch(kb_id, chunk, authority, permission_tags)
         code = result.get("batchCode") or result.get("batch") or result.get("code")
         print("  · 已提交批次 %s（%d 个文件）" % (code, len(chunk)))
@@ -226,8 +253,15 @@ def apply_schema(client: Client, kb_id: int, schema: dict[str, Any]) -> dict[str
         published = client.post("/api/knowledge/schema/publish", {}, kb=kb_id)
     except SystemExit as exc:
         print("    ! schema 发布失败：%s" % exc)
-    print("  · schema：知识类型 %d / 实体类型 %d / 关系类型 %d，发布：%s" % (
-        len(applied["knowledgeTypes"]), len(applied["entityTypes"]), len(applied["relationTypes"]), "已发布" if published else "跳过"))
+    print(
+        "  · schema：知识类型 %d / 实体类型 %d / 关系类型 %d，发布：%s"
+        % (
+            len(applied["knowledgeTypes"]),
+            len(applied["entityTypes"]),
+            len(applied["relationTypes"]),
+            "已发布" if published else "跳过",
+        )
+    )
     return {"applied": applied, "publish": published}
 
 
@@ -240,11 +274,16 @@ def apply_profile(client: Client, profile: dict[str, Any], activate: bool) -> di
     except SystemExit as exc:
         # 已存在同名策略时改为覆盖更新
         print("    · 新建策略失败（%s），尝试更新已存在的同名策略" % str(exc)[:120])
-        result = client.put("/api/knowledge/settings/query-policy/profiles/%s" % requests.utils.quote(name), {"policy": profile["policy"]})
+        result = client.put(
+            "/api/knowledge/settings/query-policy/profiles/%s" % requests.utils.quote(name),
+            {"policy": profile["policy"]},
+        )
     activated = None
     if activate:
         try:
-            activated = client.post("/api/knowledge/settings/query-policy/profiles/%s/activate" % requests.utils.quote(name))
+            activated = client.post(
+                "/api/knowledge/settings/query-policy/profiles/%s/activate" % requests.utils.quote(name)
+            )
         except SystemExit as exc:
             print("    ! 策略激活失败：%s" % exc)
     print("  · 检索策略「%s」已写入%s" % (name, "并激活" if activated else "（未激活）"))
@@ -253,10 +292,13 @@ def apply_profile(client: Client, profile: dict[str, Any], activate: bool) -> di
 
 def import_eval(client: Client, kb_id: int, eval_file: Path) -> Any:
     cases = json.loads(eval_file.read_text(encoding="utf-8"))
-    created = client.post("/api/knowledge/evaluations/datasets/%s" % kb_id, {
-        "name": cases.get("name") or eval_file.stem,
-        "description": cases.get("description") or "",
-    })
+    created = client.post(
+        "/api/knowledge/evaluations/datasets/%s" % kb_id,
+        {
+            "name": cases.get("name") or eval_file.stem,
+            "description": cases.get("description") or "",
+        },
+    )
     code = created.get("code") or created.get("datasetCode") or created.get("id")
     imported = 0
     for case in cases.get("cases") or []:
@@ -322,9 +364,16 @@ def main() -> int:
         entry["knowledgeBase"] = {"id": kb_id, "name": base.get("name"), "scenario": scenario}
 
         if not args.skip_upload:
-            entry["batches"] = upload_scenario(client, kb_id, files, args.batch_size, args.authority,
-                                               (schema.get("knowledgeBase") or {}).get("permissionTags"),
-                                               not args.no_wait, args.wait_timeout)
+            entry["batches"] = upload_scenario(
+                client,
+                kb_id,
+                files,
+                args.batch_size,
+                args.authority,
+                (schema.get("knowledgeBase") or {}).get("permissionTags"),
+                not args.no_wait,
+                args.wait_timeout,
+            )
         if not args.skip_schema:
             entry["schema"] = apply_schema(client, kb_id, schema)
         if not args.skip_profile and profile_path.exists():

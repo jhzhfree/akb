@@ -51,6 +51,7 @@ def normalize_sentence(text):
 
 def protect_quotes(text):
     """Hide sentence-ending punctuation that sits inside quotes, so splitting keeps one claim."""
+
     def hide(match):
         inner = match.group(0)
         for raw, sentinel in _SENTINEL.items():

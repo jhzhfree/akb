@@ -41,6 +41,7 @@ import java.util.TreeMap;
  * an item is what Jira says today, not knowledge the platform has ingested and made authoritative.
  * Documents, cards, assertions and their retrieval are untouched.</p>
  */
+/** Manages items discovered from a registered connector. */
 @Service
 public class ConnectorCatalogService {
 

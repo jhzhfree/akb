@@ -47,7 +47,7 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="AI 原生企业知识库平台 - AI Service", version="1.1.0", lifespan=lifespan)
+app = FastAPI(title="AI 原生企业知识库平台 - AI Service", version="1.1.1", lifespan=lifespan)
 app.include_router(router)
 app.include_router(settings_router)
 app.include_router(retrieval_settings_router)
@@ -99,7 +99,7 @@ async def request_context(request: Request, call_next):
 @app.get("/health")
 def health():
     """Return liveness state without checking optional external dependencies."""
-    return {"status": "UP", "version": "1.1.0"}
+    return {"status": "UP", "version": "1.1.1"}
 
 
 @app.get("/ready")

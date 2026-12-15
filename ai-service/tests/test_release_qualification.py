@@ -71,7 +71,7 @@ def test_milvus_acl_and_reset_contract():
 def test_compose_and_env_versions():
     project = ROOT.parent
     compose = (project / "docker-compose.yml").read_text()
-    assert "docker.elastic.co/elasticsearch/elasticsearch:9.5.3" in compose
+    assert "${AKB_ELASTICSEARCH_IMAGE:-elasticsearch:9.5.3}" in compose
     assert "milvusdb/milvus:v3.0.1" in compose and "19530:19530" in compose
     for name in [".env.example", ".env.production.example"]:
         text = (project / name).read_text()

@@ -1,21 +1,26 @@
 from pathlib import Path
 
 R = Path(__file__).resolve().parents[1]
-controller = (R / "backend/src/main/java/com/jh/knowledgeos/controller/KnowledgeController.java").read_text()
-mapper = (R / "backend/src/main/java/com/jh/knowledgeos/mapper/KnowledgeMapper.java").read_text()
-xml = (R / "backend/src/main/resources/mapper/KnowledgeMapper.xml").read_text()
-app = (R / "frontend/src/App.vue").read_text()
+controller = (R / "backend/src/main/java/com/jh/knowledgeos/controller/KnowledgeGraphController.java").read_text()
+java_dir = R / "backend/src/main/java/com/jh/knowledgeos/mapper"
+xml_dir = R / "backend/src/main/resources/mapper"
+shell = (R / "frontend/src/WorkspaceShell.vue").read_text()
+workbench = (R / "frontend/src/components/WorkbenchPage.vue").read_text()
 detail = (R / "frontend/src/components/KnowledgeDetailWorkspace.vue").read_text()
-api = (R / "frontend/src/api/knowledge.ts").read_text()
+api = (R / "frontend/src/api/knowledge/retrieval.ts").read_text()
 for token in ["/objects/{kb}/{type}/{code}", "knowledgeDetail"]:
-    assert (
-        token in controller
-        or token in (R / "backend/src/main/java/com/jh/knowledgeos/service/KnowledgeService.java").read_text()
-    )
-for token in ["getKnowledgeObject", "listReviewsForObject", "listAssessmentsForObject", "listEvidenceForObject"]:
-    assert token in mapper and token in xml
-for token in ["EVIDENCE CHAIN", "REVIEW HISTORY", "GOVERNANCE", "CONFLICT"]:
-    assert token in detail
+    assert token in controller
+for name, statements in {
+    "KnowledgeObjectMapper": ("getKnowledgeObject",),
+    "GovernanceMapper": ("listReviewsForObject", "listAssessmentsForObject"),
+    "EvidenceMapper": ("listEvidenceForObject",),
+}.items():
+    mapper = (java_dir / f"{name}.java").read_text()
+    xml = (xml_dir / f"{name}.xml").read_text()
+    for statement in statements:
+        assert statement in mapper and f'id="{statement}"' in xml, statement
+for token in ["detail.evidence", "detail.reviews", "detail.assessments", "detail.conflicts", "permissionTags"]:
+    assert token in detail, token
 assert "getKnowledgeObjectDetail" in api
-assert "KnowledgeDetailWorkspace" in app and '@open-detail="openDetail"' in app
+assert "<KnowledgeDetailWorkspace" in shell and '@open-detail="shell.openDetail"' in workbench
 print("knowledge detail workspace contract passed")

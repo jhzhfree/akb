@@ -35,14 +35,22 @@ def test_block_reasons_split_the_three_failure_modes():
     """A blocked answer must say which check ate it, not just that it was blocked."""
     gate = AnswerEvidenceGate()
     assert gate.verify("Tomcat 8443 使用 TLS 1.2。", [citation()], [candidate()])["blockReasons"] == {
-        "missingCitation": 1, "nonExactEvidence": 0, "lowFaithfulness": 0,
+        "missingCitation": 1,
+        "nonExactEvidence": 0,
+        "lowFaithfulness": 0,
     }
     assert gate.verify("Tomcat 8443 使用 TLS 1.2。[证据1]", [citation("", "")], [candidate()])["blockReasons"] == {
-        "missingCitation": 0, "nonExactEvidence": 1, "lowFaithfulness": 0,
+        "missingCitation": 0,
+        "nonExactEvidence": 1,
+        "lowFaithfulness": 0,
     }
     wrong = {"id": "CU_1", "content": "Milvus 是向量数据库。", "metadata": {}}
-    assert AnswerEvidenceGate(0.1).verify("Tomcat 8443 使用 TLS 1.2。[证据1]", [citation()], [wrong])["blockReasons"] == {
-        "missingCitation": 0, "nonExactEvidence": 0, "lowFaithfulness": 1,
+    assert AnswerEvidenceGate(0.1).verify("Tomcat 8443 使用 TLS 1.2。[证据1]", [citation()], [wrong])[
+        "blockReasons"
+    ] == {
+        "missingCitation": 0,
+        "nonExactEvidence": 0,
+        "lowFaithfulness": 1,
     }
 
 
