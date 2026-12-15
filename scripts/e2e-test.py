@@ -8,6 +8,7 @@ import uuid
 BASE = os.getenv("E2E_BACKEND_URL", "http://127.0.0.1:8080")
 TRACE = "e2e-" + uuid.uuid4().hex[:16]
 AUTH_TOKEN = os.getenv("E2E_AUTH_TOKEN", "")
+REQUIRE_EXTERNAL = os.getenv("E2E_REQUIRE_EXTERNAL_RETRIEVAL", "false").lower() == "true"
 
 
 def auth_enabled():
@@ -82,8 +83,18 @@ def upload():
 
 status, h, u = upload()
 assert status == 200 and u["success"], u
-if os.getenv("E2E_REQUIRE_EXTERNAL_RETRIEVAL", "false").lower() == "true":
-    time.sleep(2.0)
+if REQUIRE_EXTERNAL:
+    deadline = time.monotonic() + 75
+    while True:
+        _, _, state = req("GET", "/api/knowledge/index/outbox/1/stats")
+        assert state["success"], state
+        counts = state["data"] or {}
+        assert not counts.get("dead"), f"Index delivery failed: {counts}"
+        pending = sum(int(counts.get(key) or 0) for key in ("pending", "processing", "retryCount"))
+        if not pending and counts.get("succeeded"):
+            break
+        assert time.monotonic() < deadline, f"Index delivery did not finish: {counts}"
+        time.sleep(1)
 status, h, q = req(
     "POST", "/api/knowledge/query", {"knowledgeBaseId": 1, "query": "Tomcat 是否支持 PKCS12？", "topK": 5}
 )
@@ -92,9 +103,11 @@ qid = q["data"]["queryId"]
 assert qid and q["data"].get("trace") is not None
 status, h, t = req("GET", "/api/knowledge/trace/" + qid)
 assert t["success"] and t["data"]["queryId"] == qid, t
-if os.getenv("E2E_REQUIRE_EXTERNAL_RETRIEVAL", "false").lower() == "true":
-    providers = (q["data"].get("trace") or {}).get("retrievalProviders") or {}
-    flat = {p for values in providers.values() for p in values}
-    assert "milvus" in flat, providers
-    assert "elasticsearch" in flat, providers
+if REQUIRE_EXTERNAL:
+    trace = q["data"]["trace"]
+    providers = trace.get("retrievalProviders") or {}
+    recall = next((stage for stage in trace.get("stages", []) if stage.get("key") == "recall"), {})
+    diagnostics = {"providers": providers, "recallErrors": recall.get("errors", [])}
+    assert "milvus" in providers.get("vector", []), diagnostics
+    assert "elasticsearch" in providers.get("bm25", []), diagnostics
 print("E2E passed traceId=%s queryId=%s" % (TRACE, qid))

@@ -82,7 +82,7 @@ jobs:
           cp .env.example .env
           smoke_password="$(openssl rand -hex 24)"
           echo "::add-mask::$smoke_password"
-          printf '\nAUTH_BOOTSTRAP_ADMIN_PASSWORD=%s\n' "$smoke_password" >> .env
+          printf '\nAUTH_BOOTSTRAP_ADMIN_PASSWORD=%s\nDEMO_SEED=false\n' "$smoke_password" >> .env
           printf 'E2E_AUTH_PASSWORD=%s\n' "$smoke_password" >> "$GITHUB_ENV"
           docker compose up -d --build
       - name: Wait until ready
