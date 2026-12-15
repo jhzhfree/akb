@@ -3,11 +3,15 @@ from pathlib import Path
 
 from app.services.document_parser import DocumentParser
 from app.services.extractor import KnowledgeExtractor
+from app.services.graph_provider import NullGraphProvider
 from app.services.indexer import KnowledgeIndexer
 from app.services.query_engine import QueryEngine
 
 
-def test_pipeline(tmp_path: Path):
+def test_pipeline(tmp_path: Path, monkeypatch):
+    graph = NullGraphProvider()
+    monkeypatch.setattr("app.services.indexer.get_graph_provider", lambda: graph)
+    monkeypatch.setattr("app.services.retrieval.hybrid.get_graph_provider", lambda: graph)
     sample = tmp_path / "sample.md"
     sample.write_text(
         "# 知识裁决\n\n候选知识发布前必须执行重复检测、冲突检测、证据评分和知识裁决。"

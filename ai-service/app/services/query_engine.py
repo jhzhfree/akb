@@ -28,8 +28,8 @@ from app.services.answer_formatting import normalize as normalize_answer_format
 from app.services.answer_formatting import render as render_answer
 from app.services.answer_qualification import AnswerQualification
 from app.services.llm_provider import get_llm_provider
-from app.services.query_understanding import QueryRouter, QueryRewriter
 from app.services.query_presentation import build_score_breakdown, chunk_boost, is_chunk_evidence, quality_signals
+from app.services.query_understanding import QueryRewriter, QueryRouter
 from app.services.reranker import get_reranker
 from app.services.retrieval.hybrid import HybridRetriever, rrf
 from app.services.structured_answer_gate import StructuredAnswerGate

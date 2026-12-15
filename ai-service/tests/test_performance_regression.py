@@ -38,8 +38,13 @@ def test_retrieval_status_filter():
     assert allowed({"id": "chunk", "permission_tags": []}, [])
     assert allowed({"id": "card", "status": "APPROVED", "permission_tags": []}, [])
     assert allowed({"id": "card", "status": "EFFECTIVE", "permission_tags": []}, [])
-    assert not allowed({"id": "card", "status": "DRAFT", "permission_tags": []}, [])
+    assert allowed({"id": "card", "status": "DRAFT", "permission_tags": []}, [])
+    draft = {"id": "draft", "status": "DRAFT", "permission_tags": ["engineering"]}
+    assert not allowed(draft, [])
+    assert allowed(draft, ["engineering"])
+    assert allowed({"id": "claim", "status": "UNCERTAIN", "permission_tags": []}, [])
     assert not allowed({"id": "claim", "status": "CONFLICTED", "permission_tags": []}, [])
+    assert not allowed({"id": "claim", "status": "REJECTED", "permission_tags": []}, [])
 
 
 def test_conflict_detector_focus_and_grouping():

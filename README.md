@@ -105,6 +105,8 @@ npm ci
 npm run build
 ```
 
+发版验收还需运行 `make lint-python` 和 `./scripts/check-v11.sh`。冒烟脚本通过 pytest 执行知识流水线、查询改写回退和蓝绿索引用例，并分别校验 Flyway 版本及 Mapper 契约。目标环境的双引擎和权限验收见发布清单。[发布清单](docs/V1.1-RELEASE-MANIFEST.md)
+
 也可复用验收环境中已启动的 MySQL。每次运行创建一个空测试库，为测试账号授予该库权限，然后设置以下变量。测试会检查库为空，再由 Flyway 创建表并执行员工授权、审计和检索回归。
 
 ```bash

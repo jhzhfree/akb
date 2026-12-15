@@ -7,7 +7,7 @@ echo '[1/44] Python syntax'
 python -m compileall -q ai-service/app ai-service/tests scripts
 
 echo '[2/44] AI pipeline smoke test'
-(cd ai-service && PYTHONPATH=. python tests/test_v11_pipeline.py)
+(cd ai-service && python -m pytest -q tests/test_v11_pipeline.py tests/test_query_policy.py)
 
 echo '[3/44] Governance / reranker / graph fallback'
 (cd ai-service && PYTHONPATH=. python tests/test_v11_governance.py)
@@ -29,7 +29,7 @@ echo '[8/44] Transactional Outbox / version contract'
 python scripts/check-outbox-contract.py
 
 echo '[9/44] Blue/green schema contract'
-(cd ai-service && PYTHONPATH=. python tests/test_blue_green_schema.py)
+(cd ai-service && python -m pytest -q --asyncio-mode=auto tests/test_blue_green_schema.py)
 
 echo '[10/44] Index operations / observability contract'
 python scripts/check-index-operations.py
@@ -52,11 +52,23 @@ python scripts/check-index-contract.py
 echo '[16/44] Configuration contract'
 python scripts/check-config.py
 
-echo '[17/44] Flyway ordering / XML structure'
-python -c 'from pathlib import Path;import re,xml.etree.ElementTree as ET;ET.parse("backend/src/main/resources/mapper/KnowledgeMapper.xml");m=list(sorted(Path("backend/src/main/resources/db/migration").glob("V*__*.sql")));v=[int(re.match(r"V([0-9]+)__",p.name).group(1)) for p in m];assert v==sorted(set(v));print(" migrations=",[p.name for p in m])'
+echo '[17/44] Flyway versions / XML structure'
+python - <<'PY'
+from pathlib import Path
+from xml.etree import ElementTree
+
+ElementTree.parse("backend/src/main/resources/mapper/KnowledgeMapper.xml")
+directory = Path("backend/src/main/resources/db/migration")
+migrations = [(int(path.name[1:].split("__", 1)[0]), path.name) for path in directory.glob("V*__*.sql")]
+versions = [version for version, _ in migrations]
+assert versions and len(versions) == len(set(versions)), "Expected unique numeric Flyway versions"
+print("migrations=", [name for _, name in sorted(migrations)])
+PY
 
 echo '[18/44] Java 8 forbidden API scan'
-! grep -R -nE 'Map\.of\(|List\.of\(|Set\.of\(|\bvar\s+[A-Za-z_]' backend/src/main/java backend/src/test/java
+if grep -R -nE 'Map\.of\(|List\.of\(|Set\.of\(|\bvar\s+[A-Za-z_]' backend/src/main/java backend/src/test/java; then
+  exit 1
+fi
 
 echo '[19/44] Code readability / documentation contract'
 python scripts/check-code-quality.py

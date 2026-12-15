@@ -9,6 +9,7 @@ import json
 
 import pytest
 from app.core import query_policy as qp
+from app.services import query_understanding
 from app.services.query_engine import QueryRewriter, QueryRouter
 from app.services.query_presentation import chunk_boost as qp_chunk_boost
 from app.services.retrieval.hybrid import HybridRetriever
@@ -132,6 +133,20 @@ def test_rewrite_policy_controls_variants():
         assert len(variants) <= 2
 
     asyncio.run(run())
+
+
+@pytest.mark.asyncio
+async def test_rewrite_provider_failure_keeps_deterministic_variants(monkeypatch):
+    class UnavailableProvider:
+        name = "fixture"
+
+        async def extract_json(self, _prompt):
+            raise RuntimeError("Provider unavailable")
+
+    monkeypatch.setattr(query_understanding, "get_llm_provider", UnavailableProvider)
+    policy = qp.RewritePolicy(llmEnabled=True, synonyms={"超时": ["等待超限"]})
+    variants = await QueryRewriter().rewrite("请求超时", policy=policy)
+    assert variants == ["请求超时", "请求等待超限"]
 
 
 def test_invalid_policy_is_rejected():

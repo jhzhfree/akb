@@ -26,6 +26,7 @@ import os
 import re
 import threading
 import urllib.parse
+from contextlib import suppress
 from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -484,10 +485,8 @@ def _coerce_name(raw: str) -> str:
     """
     text = str(raw or "")
     if "%" in text:
-        try:
+        with suppress(Exception):
             text = urllib.parse.unquote(text, encoding="utf-8", errors="replace")
-        except Exception:
-            pass
     return _profile_name(text)
 
 
