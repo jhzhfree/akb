@@ -24,3 +24,17 @@ POST /api/knowledge/agent/sources 使用当前 AKB 会话的 Bearer 令牌。仅
 4. 切换为无效会话，插件只返回 UNAVAILABLE。
 
 本轮使用本地 AKB、MySQL 8、Redis 和临时 TLS 证书实际执行以上步骤。另由单元测试验证知识库读取权被撤销后不访问来源表。测试数据和密钥不纳入版本库。
+
+## 正文片段授权
+
+POST /api/knowledge/agent/passages 只用于内部网关调用。部署前用独立密钥管理系统配置 AKB_GATEWAY_KEY，至少 32 个随机字符。网关通过 X-AKB-Gateway 提交相同值，Authorization 仍需有效的 AKB 用户会话。未配置密钥时正文接口拒绝访问。隔离客户端网络与该入口，禁止在反向代理记录上述请求头、正文和响应。
+
+示例请求体如下。
+
+```json
+{"knowledgeBaseId":1,"keyword":"维护","expectedSubject":"已登记用户编码"}
+```
+
+expectedSubject 只用于核对登录身份。检索要求有效主体、活动知识库、活动来源及版本、就绪文档和活动片段。来源及片段各自有标签时，两层都要命中。任一层不满足时不返回该片段。关键词按字面匹配前 800 个字符，按片段 ID 倒序返回最多 3 个片段，字段限定为 source、unit、revision、text。返回头设置 no-store。
+
+授权撤销由下一次请求读取数据库后生效。网关在交付前复查，禁止客户端自行缓存后跳过检查。检查范围仅覆盖本接口，已有搜索、下载、问答接口的权限与配置需要分别管理。AgentSourceIT 使用隔离 MySQL 验证撤销两层标签、停用主体和禁用片段。AgentSourceTest 验证缺少网关密钥、身份不匹配与知识库失权。

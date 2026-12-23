@@ -16,7 +16,7 @@ class AgentSourceTest {
     @Test void requiresSessionAndCurrentWorkspaceAccess() {
         KnowledgeBaseAccessService access = mock(KnowledgeBaseAccessService.class);
         AclPersistenceMapper acl = mock(AclPersistenceMapper.class);
-        AgentSourceController controller = new AgentSourceController(access, acl);
+        AgentSourceController controller = new AgentSourceController(access, acl, "");
         AgentSourceController.Search request = new AgentSourceController.Search();
         request.keyword = " maintenance ";
         request.knowledgeBaseId = 1L;
@@ -27,6 +27,15 @@ class AgentSourceTest {
         user.setStatus("ACTIVE");
         AuthContext.set(user);
         controller.sources(request);
+        String key = java.util.UUID.randomUUID().toString();
+        AgentSourceController secured = new AgentSourceController(access, acl, key);
+        request.expectedSubject = "someone-else";
+        assertThrows(SecurityException.class, () -> secured.passages(request, key));
+        request.expectedSubject = "employee";
+        assertThrows(SecurityException.class, () -> secured.passages(request, null));
+        assertThrows(SecurityException.class, () -> controller.passages(request, key));
+        secured.passages(request, key);
+        verify(acl).agentPassages(1L, "employee", "maintenance");
         doThrow(SecurityException.class).when(access).assertRead(1L);
         assertThrows(SecurityException.class, () -> controller.sources(request));
         request.knowledgeBaseId = null;

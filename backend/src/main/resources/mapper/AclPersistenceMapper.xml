@@ -14,18 +14,40 @@ SELECT DISTINCT permission_tag FROM (
   <include refid="activeTags"/> ORDER BY permission_tag
 </select>
 
-<!-- Re-evaluate both the active identity and source tags on every call, even for public titles. -->
-<select id="agentSources" resultType="map" useCache="false" flushCache="true">
-  SELECT src.source_code AS code, LEFT(src.name, 160) AS title
-  FROM t_source src
-  WHERE src.knowledge_base_id=#{kb} AND src.status='ACTIVE'
-    AND LOCATE(#{keyword},src.name)>0
+<sql id="agentSourceAccess">
     AND EXISTS (SELECT 1 FROM t_acl_subject u
                 WHERE BINARY u.subject_code=BINARY #{subjectCode} AND u.status='ACTIVE')
     AND (src.permission_tags IS NULL OR (JSON_TYPE(src.permission_tags)='ARRAY'
          AND (JSON_LENGTH(src.permission_tags)=0 OR EXISTS (
             SELECT 1 FROM (<include refid="activeTags"/>) permitted
             WHERE JSON_CONTAINS(src.permission_tags,JSON_QUOTE(permitted.permission_tag))))))
+</sql>
+
+<select id="agentPassages" resultType="map" useCache="false" flushCache="true">
+  SELECT src.source_code AS source, cu.unit_code AS unit, cu.revision AS revision,
+         LEFT(cu.content,800) AS text
+  FROM t_source src
+  JOIN t_knowledge_base kb ON kb.id=src.knowledge_base_id AND kb.status='ACTIVE'
+  JOIN t_source_version sv ON sv.source_id=src.id AND sv.status='ACTIVE'
+  JOIN t_document doc ON doc.source_version_id=sv.id AND doc.status='READY'
+  JOIN t_content_unit cu ON cu.document_id=doc.id AND cu.status='ACTIVE'
+  WHERE src.knowledge_base_id=#{kb} AND src.status='ACTIVE'
+    AND LOCATE(#{keyword}, LEFT(cu.content,800))>0
+    <include refid="agentSourceAccess"/>
+    AND (cu.acl_tags IS NULL OR (JSON_TYPE(cu.acl_tags)='ARRAY'
+         AND (JSON_LENGTH(cu.acl_tags)=0 OR EXISTS (
+            SELECT 1 FROM (<include refid="activeTags"/>) permitted
+            WHERE JSON_CONTAINS(cu.acl_tags,JSON_QUOTE(permitted.permission_tag))))))
+  ORDER BY cu.id DESC LIMIT 3
+</select>
+
+<!-- Re-evaluate both the active identity and source tags on every call, even for public titles. -->
+<select id="agentSources" resultType="map" useCache="false" flushCache="true">
+  SELECT src.source_code AS code, LEFT(src.name, 160) AS title
+  FROM t_source src
+  WHERE src.knowledge_base_id=#{kb} AND src.status='ACTIVE'
+    AND LOCATE(#{keyword},src.name)>0
+    <include refid="agentSourceAccess"/>
   ORDER BY src.id DESC LIMIT 5
 </select>
 

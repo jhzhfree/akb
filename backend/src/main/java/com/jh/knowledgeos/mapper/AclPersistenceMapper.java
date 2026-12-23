@@ -20,6 +20,9 @@ import java.util.Map;
 /** Focused persistence contract extracted from the legacy KnowledgeMapper. */
 public interface AclPersistenceMapper {
 
+    List<Map<String, Object>> agentPassages(@Param("kb") Long kb, @Param("subjectCode") String subjectCode,
+        @Param("keyword") String keyword);
+
     List<Map<String, Object>> agentSources(@Param("kb") Long kb, @Param("subjectCode") String subjectCode,
         @Param("keyword") String keyword);
 
