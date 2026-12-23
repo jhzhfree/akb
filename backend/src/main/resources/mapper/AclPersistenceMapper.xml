@@ -2,12 +2,31 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.jh.knowledgeos.mapper.AclPersistenceMapper">
 
-<select id="resolveAclPermissionTags" resultType="string">
+<sql id="activeTags">
 SELECT DISTINCT permission_tag FROM (
  SELECT st.permission_tag FROM t_acl_subject s JOIN t_acl_subject_tag st ON st.subject_id=s.id WHERE s.subject_code=#{subjectCode} AND s.status='ACTIVE'
  UNION ALL SELECT rt.permission_tag FROM t_acl_subject s JOIN t_acl_subject_role sr ON sr.subject_id=s.id JOIN t_acl_role r ON r.id=sr.role_id AND r.status='ACTIVE' JOIN t_acl_role_tag rt ON rt.role_id=r.id WHERE s.subject_code=#{subjectCode} AND s.status='ACTIVE'
  UNION ALL SELECT dt.permission_tag FROM t_acl_subject s JOIN t_acl_department_tag dt ON dt.department_code=s.department_code WHERE s.subject_code=#{subjectCode} AND s.status='ACTIVE'
-) x ORDER BY permission_tag
+) x
+</sql>
+
+<select id="resolveAclPermissionTags" resultType="string">
+  <include refid="activeTags"/> ORDER BY permission_tag
+</select>
+
+<!-- Re-evaluate both the active identity and source tags on every call, even for public titles. -->
+<select id="agentSources" resultType="map" useCache="false" flushCache="true">
+  SELECT src.source_code AS code, LEFT(src.name, 160) AS title
+  FROM t_source src
+  WHERE src.knowledge_base_id=#{kb} AND src.status='ACTIVE'
+    AND LOCATE(#{keyword},src.name)>0
+    AND EXISTS (SELECT 1 FROM t_acl_subject u
+                WHERE BINARY u.subject_code=BINARY #{subjectCode} AND u.status='ACTIVE')
+    AND (src.permission_tags IS NULL OR (JSON_TYPE(src.permission_tags)='ARRAY'
+         AND (JSON_LENGTH(src.permission_tags)=0 OR EXISTS (
+            SELECT 1 FROM (<include refid="activeTags"/>) permitted
+            WHERE JSON_CONTAINS(src.permission_tags,JSON_QUOTE(permitted.permission_tag))))))
+  ORDER BY src.id DESC LIMIT 5
 </select>
 
 <select id="listAclSubjects" resultType="map">SELECT subject_code subjectCode,display_name displayName,department_code departmentCode,status FROM t_acl_subject ORDER BY subject_code</select>
