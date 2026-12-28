@@ -38,7 +38,14 @@ def test_retrieval_status_filter():
     assert allowed({"id": "chunk", "permission_tags": []}, [])
     assert allowed({"id": "card", "status": "APPROVED", "permission_tags": []}, [])
     assert allowed({"id": "card", "status": "EFFECTIVE", "permission_tags": []}, [])
-    assert not allowed({"id": "card", "status": "DRAFT", "permission_tags": []}, [])
+    # Initial ingestion states are recallable under the same ACL as reviewed items.
+    for status in ("DRAFT", "UNCERTAIN"):
+        item = {"id": "card", "status": status, "permission_tags": ["finance"]}
+        assert allowed(item, ["finance"])
+        assert not allowed(item, [])
+        assert not allowed(item, ["sales"])
+    for status in ("REJECTED", "EXPIRED", "SUPERSEDED", "INVALID"):
+        assert not allowed({"id": "card", "status": status, "permission_tags": []}, None)
     assert not allowed({"id": "claim", "status": "CONFLICTED", "permission_tags": []}, [])
 
 

@@ -594,6 +594,12 @@ body{background:var(--bg-base);color:var(--ink-1)}
   .kos-user-panel{position:fixed;left:66px;right:auto;bottom:16px;width:220px}
   .kos-brand-copy small{display:none}
 }
+@media(max-width:1000px){
+  .kos-topbar{flex-wrap:wrap;gap:8px;padding:8px 12px;position:relative}
+  .kos-kbswitch,.kos-user{max-width:100%;overflow-wrap:anywhere}
+  .kos-search{flex:1 1 180px;min-width:0}
+  .kos-search-input{width:100%;min-width:0}
+}
 @media(max-width:720px){
   .metric-grid,.overview-grid,.config-grid{grid-template-columns:1fr}
   .kos-side{display:none}

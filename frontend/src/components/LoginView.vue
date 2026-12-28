@@ -198,7 +198,7 @@ async function submit() {
 }
 .lv-brand-foot{position:relative;z-index:1;font-size:11.5px;color:rgba(255,255,255,.72)}
 
-.lv-panel{display:grid;place-items:center;padding:40px 32px}
+.lv-panel{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;place-items:center;padding:40px 32px}
 .lv-card{
   width:400px;max-width:100%;padding:30px 30px 24px;border-radius:14px;
   background:var(--bg-raised);border:1px solid var(--line-d);box-shadow:var(--sd-2);
@@ -247,9 +247,14 @@ async function submit() {
 .lv-hint{margin:12px 0 0;font-size:11px;line-height:1.7;color:var(--ink-400);text-align:center}
 
 @media(max-width:900px){
-  .lv-page{grid-template-columns:1fr}
+  .lv-page{grid-template-columns:minmax(0,1fr)}
   .lv-brand{padding:28px 24px}
   .lv-brand-body{margin:20px 0}
   .lv-brand-body h1{font-size:24px}
+}
+@media(max-width:480px){
+  .lv-panel{padding:20px 14px}
+  .lv-card{padding:22px 18px;overflow-wrap:anywhere}
+  .lv-input{min-width:0;max-width:100%}
 }
 </style>

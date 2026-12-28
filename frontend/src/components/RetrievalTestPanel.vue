@@ -101,6 +101,7 @@ import PanelState from './PanelState.vue'
 import ScoreBreakdownPanel from './ScoreBreakdownPanel.vue'
 import SampleQuestionChips from './SampleQuestionChips.vue'
 import type { SampleQuestion } from '../api/knowledge'
+import type { RetrievalResult } from '../api/contracts'
 import type { ScoreBreakdown, ScoreChannelHit } from '../types'
 
 type Candidate = Record<string, unknown>
@@ -117,7 +118,7 @@ function pickQuestion(text:string) {
 }
 const running = ref(false)
 const error = ref('')
-const result = ref<Record<string, unknown> | null>(null)
+const result = ref<RetrievalResult | null>(null)
 const recent = ref<{ queryId:string; query:string; at:string; count:number }[]>([])
 
 const candidates = computed<Candidate[]>(() => {

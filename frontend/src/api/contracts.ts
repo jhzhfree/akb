@@ -40,6 +40,9 @@ export interface AnswerResult {
   trace?:Record<string,unknown>
 }
 export interface DocumentRetryResult {
+  chunkRevision?:number
+  revision?:number
+  chunkCount?:number
   documentId?:number
   runId?:number
   status?:string

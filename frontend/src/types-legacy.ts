@@ -450,6 +450,7 @@ export interface ScoreChannelHit {
 }
 /** 候选分数构成：RRF → 质量加权 → 重排 → 最终分，外加命中与过滤解释。 */
 export interface ScoreBreakdown {
+  chunkBoost?:number; chunkSignals?:Record<string,number>
   rrfScore?:number; rrfK?:number; channelWeights?:Record<string,number>
   channels?:ScoreChannelHit[]; qualityBoost?:number; qualitySignals?:Record<string,number>
   preRerankScore?:number; rerankScore?:number; finalScore?:number
