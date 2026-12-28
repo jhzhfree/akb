@@ -4,6 +4,7 @@
     <KosBrandMark :size="28"/>
     <span class="kos-brand-copy"><b>智能知识平台</b><small>Knowledge OS</small></span>
   </div>
+<button v-if="suite.enabled" class="suite-launch" type="button" aria-haspopup="dialog" aria-label="切换平台" title="切换平台" @click="suite.open(false)"></button>
   <div class="kos-grow"></div>
   <!-- 视图切换：管理员登录为管理视图并可切到用户视图核对普通成员看到的样子；普通账号固定用户视图。 -->
   <div class="kos-viewswitch" role="group" aria-label="视图切换" :title="viewSwitchHint">
@@ -37,6 +38,9 @@
 </header>
 </template>
 <script setup lang="ts">
+import { suiteFor } from '../suite'
+const suite = suiteFor('akb')
+
 import { computed } from 'vue'
 import KosBrandMark from './KosBrandMark.vue'
 import { useTheme } from '../theme'
