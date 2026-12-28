@@ -154,15 +154,15 @@ async function submit() {
 /* 登录页不跟随主题骨架：品牌区改用 logo 的深蓝主色（#071227 → #12306b），
    表单区仍用主题表面色——浅色主题下呈现品牌观感，深色主题下也不会刺眼。 */
 .lv-page{
-  display:grid;grid-template-columns:1.05fr .95fr;min-height:100dvh;background:var(--bg-base);
+  display:grid;grid-template-columns:1.05fr .95fr;min-height:100dvh;background:var(--bg-base);font-family:var(--suite-font);
 }
 .lv-brand{
   position:relative;overflow:hidden;
   display:flex;flex-direction:column;padding:46px 52px;color:#fff;
   background:
-    radial-gradient(120% 78% at 88% 6%,rgba(47,107,255,.5),rgba(47,107,255,0) 62%),
+    radial-gradient(120% 78% at 88% 6%,rgba(15,148,136,.5),rgba(15,148,136,0) 62%),
     radial-gradient(96% 62% at 4% 100%,rgba(24,184,200,.24),rgba(24,184,200,0) 64%),
-    linear-gradient(158deg,#071227 0%,#0b1d3e 44%,#12306b 100%);
+    linear-gradient(158deg,#0d2036 0%,#142f47 44%,#114951 100%);
 }
 /* 细网格：给整块深色底一点结构感；用径向遮罩四周渐隐，避免出现硬边 */
 .lv-brand::before{
@@ -200,8 +200,8 @@ async function submit() {
 
 .lv-panel{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;place-items:center;padding:40px 32px}
 .lv-card{
-  width:400px;max-width:100%;padding:30px 30px 24px;border-radius:14px;
-  background:var(--bg-raised);border:1px solid var(--line-d);box-shadow:var(--sd-2);
+  width:440px;max-width:100%;padding:clamp(24px,4vw,40px);border-radius:20px;
+  background:var(--bg-raised);border:1px solid var(--line-d);box-shadow:var(--suite-elevation);
 }
 .lv-head{margin-bottom:20px}
 .lv-badge{
@@ -231,13 +231,13 @@ async function submit() {
 .lv-remember{display:flex;align-items:center;gap:6px;color:var(--ink-600);cursor:pointer}
 .lv-link{background:none;border:0;padding:0;font:inherit;font-size:12px;font-weight:600;color:var(--accent-text);cursor:pointer}
 .lv-submit{
-  height:42px;margin-top:4px;border:0;border-radius:8px;cursor:pointer;
+  height:44px;margin-top:4px;border:0;border-radius:var(--suite-control);cursor:pointer;
   font-family:inherit;font-size:14px;font-weight:600;letter-spacing:.14em;color:#fff;
-  background:linear-gradient(180deg,var(--brand-500),var(--brand-600));
+  background:var(--suite-brand);
   box-shadow:0 2px 8px color-mix(in srgb,var(--brand-600) 30%,transparent);
   transition:opacity .16s var(--ease),transform .16s var(--ease);
 }
-.lv-submit:hover{opacity:.94}
+.lv-submit:hover:not(:disabled){background:var(--suite-hover)}
 .lv-submit:active{transform:translateY(1px)}
 .lv-submit:disabled{opacity:.55;cursor:not-allowed}
 .lv-foot{
