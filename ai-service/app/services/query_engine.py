@@ -28,8 +28,8 @@ from app.services.answer_formatting import normalize as normalize_answer_format
 from app.services.answer_formatting import render as render_answer
 from app.services.answer_qualification import AnswerQualification
 from app.services.llm_provider import get_llm_provider
-from app.services.query_understanding import QueryRouter, QueryRewriter
 from app.services.query_presentation import build_score_breakdown, chunk_boost, is_chunk_evidence, quality_signals
+from app.services.query_understanding import QueryRewriter, QueryRouter
 from app.services.reranker import get_reranker
 from app.services.retrieval.hybrid import HybridRetriever, rrf
 from app.services.structured_answer_gate import StructuredAnswerGate
@@ -76,7 +76,7 @@ class QueryEngine:
 
     async def query(self, qid, kb, q, topk, permission_tags=None, generate=True,
                     answer_format=DEFAULT_ANSWER_FORMAT, policy_override=None, progress=None,
-                    min_score=None, include_recall_content=False):
+                    min_score=None, include_recall_content=False, memory_context=""):
         """Run the pipeline: recall → fusion → rerank, then generation unless `generate` is off.
 
         `generate=False` gives the retrieval-only shape the evaluation center needs — the same
@@ -117,7 +117,8 @@ class QueryEngine:
                     "detail": {"variants": rewritten, "enabled": bool(getattr(policy.rewrite, "enabled", True))},
                 },
             })
-        route = self.router.route(q, enabled=policy.route.enabled, defaultStrategies=policy.route.defaultStrategies)
+        route = self.router.route(q, rules=policy.route.rules, enabled=policy.route.enabled,
+                                  defaultStrategies=policy.route.defaultStrategies)
         strategies = list(effective_strategies(policy, route["strategies"]))
         # The library's declared channels are a floor, not a suggestion: the router may add
         # channels it thinks the question needs, but it must not drop one the library relies on.
@@ -244,7 +245,7 @@ class QueryEngine:
         rerank_output_count = 0
         rerank_depth = 0
         if policy.rerank.enabled:
-            rerank_depth = int(policy.rerank.topN) if int(policy.rerank.topN) > 0 else len(candidates)
+            rerank_depth = min(len(candidates), int(policy.rerank.topN) or settings.reranker_auto_top_n)
             rerank_input_count = min(rerank_depth, len(candidates))
             try:
                 async with self.rerank_semaphore:
@@ -283,6 +284,7 @@ class QueryEngine:
                         "reranker": reranker.name,
                         "enabled": bool(policy.rerank.enabled),
                         "topN": policy.rerank.topN,
+                        "effectiveTopN": rerank_depth,
                     },
                     "errors": rerank_errors,
                 },
@@ -299,7 +301,12 @@ class QueryEngine:
         # Retrieval-only callers (evaluation runs, the retrieval test page) must not pay for
         # generation: measuring recall latency with an LLM call inside it measures the wrong thing.
         if generate:
-            context, citations, evidence_pool = self._context(candidates, policy.answer.contextMaxChars)
+            context, citations, evidence_pool = self._context(candidates, policy.answer.contextMaxChars, policy=policy)
+            # 记忆只并入生成用的上下文，不参与召回：它是"这个提问者以前留下过什么"，不是
+            # 知识库里的证据。拿它去检索会把召回带偏，也会让证据链出现库里并不存在的来源。
+            memory_block = self._memory_block(memory_context)
+            if memory_block:
+                context = (memory_block + "\n\n" + context) if context else memory_block
             # 字符预算可能在第一条就超限，那时 _context 一个片段都装不进去，evidence_pool 是空的。
             # 空证据集会让门控把每条 claim 都判成"无证据支持"，答案被整段拦掉——表现出来就是
             # "库里有这条知识却检索不出来"。这时退回 topK 切片：至少保住调用方要的那几条，
@@ -529,6 +536,7 @@ class QueryEngine:
                     "reranker": reranker.name,
                     "enabled": bool(policy.rerank.enabled),
                     "topN": policy.rerank.topN,
+                        "effectiveTopN": rerank_depth,
                 },
                 "errors": rerank_errors,
             },
@@ -607,6 +615,7 @@ class QueryEngine:
                 "name": reranker.name,
                 "enabled": policy.rerank.enabled,
                 "topN": policy.rerank.topN,
+                "effectiveTopN": rerank_depth,
                 "latencyMs": rerank_ms,
             },
             "selectedContext": selected_context,
@@ -876,7 +885,26 @@ class QueryEngine:
         head_ids = {id(item) for item in chunks}
         return chunks + [c for c in candidates if id(c) not in head_ids]
 
-    def _context(self, candidates, limit=None):
+    # 记忆单独占预算：它不该挤掉证据的额度（那样"开了记忆"反而让答案少引证据），
+    # 但也要有上限——一条超长记忆能把提示词撑爆。
+    MEMORY_CONTEXT_MAX_CHARS = 2000
+
+    def _memory_block(self, text):
+        block = (text or "").strip()
+        if not block:
+            return ""
+        # 注入与否在响应里看不出来（记忆不进引用、不改召回），排查"到底生效没有"只能靠这一行。
+        logger.info("memory context injected: %d chars", len(block))
+        if len(block) > self.MEMORY_CONTEXT_MAX_CHARS:
+            block = block[: self.MEMORY_CONTEXT_MAX_CHARS].rstrip() + "…"
+        # 措辞是刻意的：只说"仅供参考"时，模型会把记忆当成"这次该答点什么"的暗示，
+        # 于是拿上下文里不相干的内容拼出一个有证据编号的答案——实测就是这样把漏洞条目
+        # 答成了项目交付范围。必须明确"无关就忽略"，否则开了记忆等于关掉拒答。
+        return ("以下是该提问者此前留下的记忆。它只是背景偏好，不是知识库证据：不得为它标注证据编号；"
+                "若它与下面的知识上下文无关，就完全忽略它，也不要因为有了它就把上下文里不相干的内容"
+                "当成问题的答案——知识不足时照常说明缺什么。\n" + block)
+
+    def _context(self, candidates, limit=None, policy=None):
         blocks = []
         citations = []
         # 实际被装进上下文的候选。字符预算可能在中间截断，所以它不是 len(ordered)——
@@ -884,11 +912,26 @@ class QueryEngine:
         # 调用方自己猜一个切片。
         selected = []
         used = 0
-        policy = load_policy()
+        policy = policy or load_policy()
         budget = int(limit) if limit else int(policy.answer.contextMaxChars)
         ordered = self._chunk_floor(candidates, policy)
-        for i, c in enumerate(ordered, 1):
+        seen = {}
+        for c in ordered:
+            c = dict(c)
             meta = c.get("metadata", {})
+            # Identity and full text must both agree: one evidence can support distinct card contents.
+            anchor = meta.get("evidence_code") or meta.get("content_unit_id")
+            key = (meta.get("source_uri") or meta.get("source_name"), meta.get("source_version"),
+                   meta.get("generation_id"), anchor, c.get("content", "")) if anchor else None
+            if key is not None and key in seen:
+                seen[key]["channels"] = sorted(set(seen[key]["channels"] + [c["channel"]]))
+                seen[key]["objectRefs"].append({"id": c["id"], "objectType": meta.get("object_type")})
+                continue
+            i = len(citations) + 1
+            meta = c.get("metadata", {})
+            heading = meta.get("heading_path") or ""
+            if heading and c.get("title") == meta.get("source_name"):
+                c["title"] = "%s · %s" % (heading, c.get("title"))
             loc = ""
             if meta.get("page_no"):
                 loc = "，第%s页" % meta["page_no"]
@@ -912,6 +955,8 @@ class QueryEngine:
                     "id": c["id"],
                     "title": c.get("title", ""),
                     "channel": c["channel"],
+                    "channels": [c["channel"]],
+                    "objectRefs": [{"id": c["id"], "objectType": meta.get("object_type")}],
                     "source": c["channel"],
                     "score": c.get("score"),
                     "sourceName": meta.get("source_name"),
@@ -929,6 +974,8 @@ class QueryEngine:
                     "excerpt": answer_excerpt(c.get("content", "")),
                 }
             )
+            if key is not None:
+                seen[key] = citations[-1]
         return "\n\n".join(blocks), citations, selected
 
     def _prompt(self, q, ctx):

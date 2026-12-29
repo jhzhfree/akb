@@ -56,6 +56,7 @@ class Settings:
     reranker_device = os.getenv("RERANKER_DEVICE", "auto")
     reranker_batch_size = int(os.getenv("RERANKER_BATCH_SIZE", "4"))
     reranker_concurrency = int(os.getenv("RERANKER_CONCURRENCY", "1"))
+    reranker_auto_top_n = max(1, min(200, int(os.getenv("RERANKER_AUTO_TOP_N", "50"))))
     reranker_max_length = int(os.getenv("RERANKER_MAX_LENGTH", "1024"))
     reranker_max_chars = int(os.getenv("RERANKER_MAX_CHARS", "6000"))
 
@@ -78,6 +79,8 @@ class Settings:
     retrieval_external_required = _env_bool("RETRIEVAL_EXTERNAL_REQUIRED")
     retrieval_timeout_seconds = float(os.getenv("RETRIEVAL_TIMEOUT_SECONDS", "5"))
     retrieval_batch_size = int(os.getenv("RETRIEVAL_BATCH_SIZE", "200"))
+    retrieval_status_policy = os.getenv("RETRIEVAL_STATUS_POLICY", "standard").strip().lower()
+    retrieval_allowed_statuses = os.getenv("RETRIEVAL_ALLOWED_STATUSES", "")
 
     # Elasticsearch full-text retrieval
     elasticsearch_enabled = _env_bool("ELASTICSEARCH_ENABLED", True)

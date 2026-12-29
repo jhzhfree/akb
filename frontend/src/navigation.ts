@@ -91,12 +91,13 @@ export const NAV_SECTIONS: NavSection[] = [
     key: 'workbench', label: '知识概览', icon: 'grid', group: 'workbench', scoped: false,
     desc: '一个页面掌握企业知识资产、生命周期、治理状态与待办',
     tabs: [
-      /** 首页：登录后的主页面（原型 dashboard）——数据总览、最近访问的知识库，顶部不再放欢迎区。 */
-      { key: 'home', label: '首页', icon: 'home', permission: PERM.WORKBENCH_VIEW },
-      { key: 'workbench', label: '工作台', icon: 'grid', permission: PERM.WORKBENCH_VIEW },
-      { key: 'workbench.assets', label: '资产浏览', icon: 'layers', permission: PERM.WORKBENCH_ASSET },
-      { key: 'workbench.version', label: '版本', icon: 'history', permission: PERM.WORKBENCH_VIEW },
-      { key: 'workbench.quality', label: '质量', icon: 'shield', permission: PERM.WORKBENCH_VIEW },
+      /** 知识仪表盘：登录后的主页面——数据总览 + 当前账号可访问的全部知识库。
+       *  它是跨知识库的视角（统计的就是所有可见库），所以顶部不再显示「当前空间」那一栏。 */
+      { key: 'home', label: '知识仪表盘', icon: 'home', permission: PERM.WORKBENCH_VIEW },
+      { key: 'workbench', label: '知识库工作台', icon: 'grid', permission: PERM.WORKBENCH_VIEW },
+      { key: 'workbench.assets', label: '知识资产', icon: 'layers', permission: PERM.WORKBENCH_ASSET },
+      { key: 'workbench.version', label: '知识版本', icon: 'history', permission: PERM.WORKBENCH_VIEW },
+      { key: 'workbench.quality', label: '知识质量', icon: 'shield', permission: PERM.WORKBENCH_VIEW },
     ],
   },
   {
@@ -124,6 +125,11 @@ export const NAV_SECTIONS: NavSection[] = [
       { key: 'create.connector', label: '连接器', icon: 'link', adminOnly: true, focus: 'sources', permission: PERM.GENERATE_CONNECTOR },
       /** 连接器的知识目录：按外部系统的类型与属性浏览同步下来的条目。 */
       { key: 'create.connectorCatalog', label: '外部知识', icon: 'layers', adminOnly: true, permission: PERM.GENERATE_CONNECTOR },
+      /**
+       * 知识台账：来源的责任人 / 有效期 / 适用范围挂在库上。
+       * 与「连接器 / 外部知识」同一级（adminOnly），是接入资料后的下一步治理动作。
+       */
+      { key: 'create.ledger', label: '知识台账', icon: 'clipboard', adminOnly: true, permission: PERM.GENERATE_IMPORT },
       { key: 'create.judgment', label: '知识裁决', icon: 'scale', badge: 'openConflict', focus: 'judgment', permission: PERM.GENERATE_JUDGE },
       { key: 'create.derive', label: '知识衍生', icon: 'branch', permission: PERM.GENERATE_DERIVE },
     ],
@@ -132,15 +138,16 @@ export const NAV_SECTIONS: NavSection[] = [
     key: 'search', label: '知识检索', icon: 'search', group: 'knowledge', scoped: true,
     desc: '统一完成知识搜索、知识图谱探索、检索调试、Trace 与质量评测',
     tabs: [
-      { key: 'search.query', label: '搜索', icon: 'search', permission: PERM.SEARCH_QUERY },
+      { key: 'search.query', label: '智能检索', icon: 'search', permission: PERM.SEARCH_QUERY },
       { key: 'search.test', label: '检索测试', icon: 'beaker', debug: true, permission: PERM.SEARCH_TEST },
       { key: 'search.profile', label: '检索策略', icon: 'sliders', permission: PERM.SEARCH_POLICY },
       /**
        * 检索链路追踪与检索评测属于检索质量的调试 / 测评入口，只在管理视图出现：
-       * 用户视图下的知识检索只保留「搜索 / 检索测试 / 检索策略 / 知识图谱」。
+       * 用户视图下的知识检索只保留「智能检索 / 检索测试 / 检索策略 / 知识图谱」。
        */
       { key: 'search.trace', label: '检索链路追踪', icon: 'rss', debug: true, adminOnly: true, permission: PERM.SEARCH_TEST },
       { key: 'search.graph', label: '知识图谱', icon: 'network', permission: PERM.SEARCH_GRAPH },
+      { key: 'search.feedback', label: '回答反馈', icon: 'messageSquare', adminOnly: true, permission: PERM.SEARCH_EVALUATE },
       { key: 'search.benchmark', label: '检索评测', icon: 'chart', adminOnly: true, permission: PERM.SEARCH_EVALUATE },
     ],
   },
@@ -165,6 +172,12 @@ export const NAV_SECTIONS: NavSection[] = [
        */
       { key: 'integration.events', label: '事件总线', icon: 'rss', adminOnly: true, permission: PERM.INTEGRATION_VIEW },
       { key: 'integration.credentials', label: '凭证', icon: 'key', adminOnly: true, permission: PERM.INTEGRATION_VIEW },
+      /**
+       * 主体与凭证并列但不等同：知识库授权、记忆身份、外部身份绑定都挂在主体上，
+       * 凭证只是主体的一种凭据（轮换凭证不改变主体上的任何配置）。单独成页，
+       * 否则「换个密钥」和「改主体的记忆身份」会挤在同一张凭证表里说不清。
+       */
+      { key: 'integration.principals', label: '主体', icon: 'shield', adminOnly: true, permission: PERM.INTEGRATION_VIEW },
       { key: 'integration.embed', label: '嵌入组件', icon: 'code', adminOnly: true, permission: PERM.INTEGRATION_VIEW },
       { key: 'integration.logs', label: '调用日志', icon: 'doc', adminOnly: true, permission: PERM.INTEGRATION_VIEW },
     ],
@@ -182,6 +195,10 @@ export const NAV_SECTIONS: NavSection[] = [
       { key: 'system.tasks', label: '任务与告警', icon: 'checks', permission: PERM.SYSTEM_TASK },
       { key: 'system.audit', label: '审计日志', icon: 'doc', permission: PERM.SYSTEM_AUDIT },
       { key: 'system.space', label: '知识空间', icon: 'folder', permission: PERM.SYSTEM_SPACE },
+      /** 系统初始化：查看默认配置的来源，必要时用镜像内的出厂配置覆盖。 */
+      { key: 'system.defaults', label: '系统初始化', icon: 'settings', adminOnly: true, permission: PERM.SYSTEM_DEFAULTS },
+      /** 角色菜单：每个角色可见的模块功能菜单在这里配置，取代原先的用户/管理视图切换。 */
+      { key: 'system.menu', label: '角色菜单', icon: 'sliders', permission: PERM.SYSTEM_ACL },
     ],
   },
 ]
@@ -193,7 +210,15 @@ export type PermissionCheck = (code: string) => boolean
  * 模块页内可见的 Tab：先按角色裁剪管理员专属入口，再按登录人权限过滤。
  * 角色缺省（未开启认证 / me 未就绪）时按管理员视图渲染，与 hasPermission 的空权限全放行一致。
  */
-export function visibleLeaves(section: NavSection, can?: PermissionCheck, role?: string | null): NavLeaf[] {
+export function visibleLeaves(section: NavSection, can?: PermissionCheck, role?: string | null,
+  menu?: Set<string> | null): NavLeaf[] {
+  /**
+   * 角色菜单配置优先：后端下发的可见菜单是权威来源（可在「系统配置 · 角色菜单」里改），
+   * 未下发时才回落到内置的 adminOnly + 权限码规则，保证老会话与未登录场景不白屏。
+   */
+  if (menu && menu.size) {
+    return section.tabs.filter(leaf => menu.has(leaf.key))
+  }
   const admin = isAdminView(role)
   return section.tabs.filter(leaf => {
     if (leaf.adminOnly && !admin) return false
@@ -203,16 +228,16 @@ export function visibleLeaves(section: NavSection, can?: PermissionCheck, role?:
 }
 
 /** 一级入口可见：该模块下至少要有一个有权访问的 Tab。 */
-export function visibleSections(can?: PermissionCheck, role?: string | null): NavSection[] {
-  return NAV_SECTIONS.filter(section => visibleLeaves(section, can, role).length > 0)
+export function visibleSections(can?: PermissionCheck, role?: string | null, menu?: Set<string> | null): NavSection[] {
+  return NAV_SECTIONS.filter(section => visibleLeaves(section, can, role, menu).length > 0)
 }
 
 /**
  * 左侧菜单：按业务域分组后的可见入口（工作台 / 知识库 / 系统集成）。
  * 无 group 的模块（系统配置）不进分组；整组都无权访问时整组不展示。
  */
-export function visibleGroups(can?: PermissionCheck, role?: string | null): NavGroup[] {
-  const sections = visibleSections(can, role)
+export function visibleGroups(can?: PermissionCheck, role?: string | null, menu?: Set<string> | null): NavGroup[] {
+  const sections = visibleSections(can, role, menu)
   return NAV_GROUP_ORDER
     .map(group => ({key:group.key, label:group.label, sections:sections.filter(s=>s.group===group.key)}))
     .filter(group => group.sections.length > 0)
@@ -233,15 +258,17 @@ export function locate(key: string): NavLocation | undefined {
  * 一级导航默认进入的页面：跳过规划中、管理员专属与无权访问的入口。
  * 普通成员进入知识生成时，这里落到「文档导入」。
  */
-export function defaultLeafOf(section: NavSection, can?: PermissionCheck, role?: string | null): NavLeaf {
-  const leaves = visibleLeaves(section, can, role)
+export function defaultLeafOf(section: NavSection, can?: PermissionCheck, role?: string | null,
+  menu?: Set<string> | null): NavLeaf {
+  const leaves = visibleLeaves(section, can, role, menu)
   return leaves.find(leaf => !leaf.planned) || leaves[0] || section.tabs[0]
 }
 
 /** 按角色与权限取模块内的 Tab，供模块页面复用外壳的权限判定。 */
-export function leavesOfSection(key: string, can?: PermissionCheck, role?: string | null): NavLeaf[] {
+export function leavesOfSection(key: string, can?: PermissionCheck, role?: string | null,
+  menu?: Set<string> | null): NavLeaf[] {
   const section = NAV_SECTIONS.find(item => item.key === key)
-  return section ? visibleLeaves(section, can, role) : []
+  return section ? visibleLeaves(section, can, role, menu) : []
 }
 
 /**

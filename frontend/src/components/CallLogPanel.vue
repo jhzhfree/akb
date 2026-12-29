@@ -2,7 +2,7 @@
   <section class="kb-page">
     <header class="kb-section-head">
       <div>
-        <div class="kb-eyebrow">调用日志</div>
+        <div class="kb-eyebrow">接口服务</div>
         <h1 class="kb-title mt-1">调用日志</h1>
         <p class="kb-muted mt-1">
           外部系统调用集成服务的全量记录：按协议与结果过滤，展开任一行可见调用方名称、明文传入参数与返回数据；
@@ -78,10 +78,13 @@
               <template #default="{ row }">{{ row.time ? String(row.time).slice(0,19) : '—' }}</template>
             </el-table-column>
             <el-table-column prop="protocol" label="通道" width="90" />
-            <el-table-column label="调用方" width="140" show-overflow-tooltip>
+            <el-table-column label="调用方" width="240" show-overflow-tooltip>
               <template #default="{ row }">{{ row.caller || '—' }}</template>
             </el-table-column>
             <el-table-column prop="client" label="凭证" width="140" show-overflow-tooltip />
+            <el-table-column label="调用方 IP" width="130" show-overflow-tooltip>
+              <template #default="{ row }">{{ row.callerIp || '—' }}</template>
+            </el-table-column>
             <el-table-column prop="method" label="方法" width="160" show-overflow-tooltip />
             <el-table-column label="HTTP" width="90">
               <template #default="{ row }">

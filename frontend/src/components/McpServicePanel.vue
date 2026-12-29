@@ -2,8 +2,8 @@
   <section class="kb-page">
     <header class="kb-section-head">
       <div>
-        <div class="kb-eyebrow">MCP 服务</div>
-        <h1 class="kb-title mt-1">MCP 服务</h1>
+        <div class="kb-eyebrow">接口服务</div>
+        <h1 class="kb-title mt-1">MCP</h1>
         <p class="kb-muted mt-1">
           把知识能力以 Tools / Resources 的形式交给外部智能体：一个 URL 加一个 API Key 即可接入。
           工具清单直接来自协议注册表，页面不会另抄一份，免得对外宣传的工具和实际能调的对不上。
@@ -113,11 +113,15 @@
                 <div v-if="openCall === call.id" class="mt-1 space-y-2">
                   <div>
                     <b class="text-[11px] font-normal text-ink-500">传入参数（工具名与 arguments）</b>
-                    <pre class="mt-0.5 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded border border-black/10 bg-black/[0.03] p-2 text-[11px] leading-5">{{ pretty(call.requestParams, '本次调用没有入参') }}</pre>
+                    <pre class="mt-0.5 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded border border-black/10 bg-black/[0.03] p-2 text-[11px] leading-5">
+                      {{ pretty(call.requestParams, '本次调用没有入参') }}
+                    </pre>
                   </div>
                   <div>
                     <b class="text-[11px] font-normal text-ink-500">返回数据（工具的业务结果）</b>
-                    <pre class="mt-0.5 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded border border-black/10 bg-black/[0.03] p-2 text-[11px] leading-5">{{ pretty(call.responseData, '本次调用没有返回数据') }}</pre>
+                    <pre class="mt-0.5 max-h-56 overflow-auto whitespace-pre-wrap break-all rounded border border-black/10 bg-black/[0.03] p-2 text-[11px] leading-5">
+                      {{ pretty(call.responseData, '本次调用没有返回数据') }}
+                    </pre>
                   </div>
                 </div>
               </li>

@@ -28,6 +28,8 @@ public class KnowledgeProperties {
 
     private External external = new External();
 
+    private Extraction extraction = new Extraction();
+
     private boolean startupFailFast = false;
 
     private boolean opsRbacEnabled = false;
@@ -128,6 +130,14 @@ public class KnowledgeProperties {
         return external;
     }
 
+    public Extraction extraction() {
+        return extraction;
+    }
+
+    public void setExtraction(Extraction extraction) {
+        this.extraction = extraction == null ? new Extraction() : extraction;
+    }
+
     public void setExternal(External external) {
         this.external = external == null ? new External() : external;
     }
@@ -139,6 +149,33 @@ public class KnowledgeProperties {
      * {@code allowAnonymous=true} lets unauthenticated callers keep working in read-only
      * fashion while the console still requires a real login.</p>
      */
+    /**
+     * 抽取产出的默认处置策略。
+     *
+     * <p>宽松（lenient，默认）：卡片与断言抽出来就直接置为 APPROVED。知识进不来，后面的
+     * 检索、问答、衍生全是空的——这个代价远大于"多审一遍"，何况状态随时可以改回去，
+     * 抽不进来却什么都没有。</p>
+     *
+     * <p>收紧（strict）：只有确定性来源（DETERMINISTIC 规则抽取）才自动批准，其余留给人工
+     * 裁决。这条路径的代码始终保留，切回只需改配置，不必重新实现。</p>
+     */
+    public static class Extraction {
+        private String approvalMode = "lenient";
+
+        public String getApprovalMode() {
+            return approvalMode;
+        }
+
+        public void setApprovalMode(String approvalMode) {
+            this.approvalMode = approvalMode;
+        }
+
+        /** 非确定性来源是否直接批准。 */
+        public boolean autoApprove() {
+            return !"strict".equalsIgnoreCase(approvalMode);
+        }
+    }
+
     public static class Auth {
 
         private boolean enabled = true;
@@ -200,9 +237,70 @@ public class KnowledgeProperties {
 
         private boolean enabled = true;
 
+        /** When enabled, external calls require an API Key plus a verified employee OIDC JWT. */
+        private DelegatedIdentity delegatedIdentity = new DelegatedIdentity();
+
+        /** Signed per-request identity assertions for an Octop installation using a separate IdP. */
+        private OctopIdentity octopIdentity = new OctopIdentity();
+
+        public DelegatedIdentity getDelegatedIdentity() { return delegatedIdentity; }
+        public void setDelegatedIdentity(DelegatedIdentity value) { delegatedIdentity = value == null ? new DelegatedIdentity() : value; }
+
+        public OctopIdentity getOctopIdentity() { return octopIdentity; }
+        public void setOctopIdentity(OctopIdentity value) { octopIdentity = value == null ? new OctopIdentity() : value; }
+
+        public static class OctopIdentity {
+            private boolean enabled = false;
+            private String issuer = "";
+            private String jwkSetUri = "";
+            private String audience = "";
+            private String instanceId = "";
+
+            public boolean isEnabled() { return enabled; }
+            public void setEnabled(boolean value) { enabled = value; }
+            public String getIssuer() { return issuer; }
+            public void setIssuer(String value) { issuer = value == null ? "" : value.trim(); }
+            public String getJwkSetUri() { return jwkSetUri; }
+            public void setJwkSetUri(String value) { jwkSetUri = value == null ? "" : value.trim(); }
+            public String getAudience() { return audience; }
+            public void setAudience(String value) { audience = value == null ? "" : value.trim(); }
+            public String getInstanceId() { return instanceId; }
+            public void setInstanceId(String value) { instanceId = value == null ? "" : value.trim(); }
+        }
+
+        public static class DelegatedIdentity {
+            private boolean enabled = false;
+            private String issuer = "";
+            private String jwkSetUri = "";
+            private String audience = "";
+
+            public boolean isEnabled() { return enabled; }
+            public void setEnabled(boolean value) { enabled = value; }
+            public String getIssuer() { return issuer; }
+            public void setIssuer(String value) { issuer = value == null ? "" : value.trim(); }
+            public String getJwkSetUri() { return jwkSetUri; }
+            public void setJwkSetUri(String value) { jwkSetUri = value == null ? "" : value.trim(); }
+            public String getAudience() { return audience; }
+            public void setAudience(String value) { audience = value == null ? "" : value.trim(); }
+        }
+
         private boolean mcpEnabled = true;
 
+        /** Administrator-configured public gateway prefix used by exact-byte Agent proofs. */
+        private String publicPathPrefix = "";
+        public String getPublicPathPrefix() { return publicPathPrefix; }
+        public void setPublicPathPrefix(String value) {
+            String prefix = value == null ? "" : value.trim();
+            if (!prefix.isEmpty() && (!prefix.matches("(/[A-Za-z0-9_-]+)+") || prefix.length() > 256)) {
+                throw new IllegalArgumentException("publicPathPrefix must be a canonical absolute path prefix");
+            }
+            publicPathPrefix = prefix;
+        }
+
         private boolean sseEnabled = true;
+
+        /** Emergency deployment-wide switch for the Agent memory APIs and MCP tools. */
+        private boolean agentMemoryEnabled = true;
 
         private int sseHeartbeatSeconds = 15;
 
@@ -216,6 +314,10 @@ public class KnowledgeProperties {
         private int answerChunkDelayMillis = 40;
 
         private int defaultRateLimitPerMinute = 60;
+
+        private boolean serviceKeyExpiryRequired = true;
+
+        private int serviceKeyMaxLifetimeDays = 365;
 
         private String allowedOrigins = "";
 
@@ -258,6 +360,14 @@ public class KnowledgeProperties {
             sseEnabled = value;
         }
 
+        public boolean isAgentMemoryEnabled() {
+            return agentMemoryEnabled;
+        }
+
+        public void setAgentMemoryEnabled(boolean value) {
+            agentMemoryEnabled = value;
+        }
+
         public int getSseHeartbeatSeconds() {
             return sseHeartbeatSeconds;
         }
@@ -293,6 +403,11 @@ public class KnowledgeProperties {
         public int getDefaultRateLimitPerMinute() {
             return defaultRateLimitPerMinute;
         }
+
+        public boolean isServiceKeyExpiryRequired() { return serviceKeyExpiryRequired; }
+        public void setServiceKeyExpiryRequired(boolean value) { serviceKeyExpiryRequired = value; }
+        public int getServiceKeyMaxLifetimeDays() { return serviceKeyMaxLifetimeDays; }
+        public void setServiceKeyMaxLifetimeDays(int value) { serviceKeyMaxLifetimeDays = value; }
 
         public void setDefaultRateLimitPerMinute(int value) {
             defaultRateLimitPerMinute = value < 1 ? 60 : value;

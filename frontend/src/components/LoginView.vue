@@ -1,7 +1,7 @@
 <template>
 <!-- 登录页是全站唯一的无框架页：左右分栏（左品牌 / 右表单）对齐原型 login.html。
-     mode=admin 为管理员控制台入口，mode=user 为普通用户登录；两页共用这一套结构与样式，
-     差异只在标题、副标题与底部互相切换的入口。 -->
+     平台已不再区分用户视图与管理视图——登录就是登录，进入后能看到什么由角色权限决定，
+     不再有「管理员登录」这个独立入口。 -->
 <div class="lv-page">
   <section class="lv-brand" aria-label="产品介绍">
     <!-- 品牌底图：深蓝渐变 + 细网格 + 知识网络装饰，配色取自 logo（深蓝底 / 亮蓝点缀）。
@@ -47,9 +47,8 @@
   <section class="lv-panel" aria-label="登录">
     <div class="lv-card">
       <div class="lv-head">
-        <span v-if="mode==='admin'" class="lv-badge">⚿ 管理员控制台</span>
-        <h2>{{mode==='admin'?'管理员登录':'欢迎回来'}}</h2>
-        <p>{{mode==='admin'?'使用管理员账号登录平台控制台':'登录以访问你的知识库'}}</p>
+        <h2>欢迎回来</h2>
+        <p>登录以访问你的知识库</p>
       </div>
 
       <div v-if="error" class="lv-error" role="alert">
@@ -58,9 +57,9 @@
 
       <form class="lv-form" @submit.prevent="submit">
         <label class="lv-field">
-          <span class="lv-label">{{mode==='admin'?'管理员账号':'用户名 / 邮箱'}}</span>
+          <span class="lv-label">用户名 / 邮箱</span>
           <input v-model="username" class="lv-input" type="text" autocomplete="username"
-            :placeholder="mode==='admin'?'admin':'请输入用户名或邮箱'" @keyup.enter="submit"/>
+            placeholder="请输入用户名或邮箱" @keyup.enter="submit"/>
         </label>
         <label class="lv-field">
           <span class="lv-label">密码</span>
@@ -76,14 +75,6 @@
         </button>
       </form>
 
-      <div class="lv-foot">
-        <template v-if="mode==='admin'">
-          不是管理员？<button type="button" class="lv-link" @click="switchMode('user')">使用普通用户登录 →</button>
-        </template>
-        <template v-else>
-          需要管理控制台？<button type="button" class="lv-link" @click="switchMode('admin')">管理员入口 →</button>
-        </template>
-      </div>
       <p v-if="hint" class="lv-hint">{{hint}}</p>
     </div>
   </section>
@@ -97,14 +88,8 @@ import KosBrandLogo from './KosBrandLogo.vue'
 import { login, setToken } from '../api/auth'
 import type { AuthSessionResult } from '../types'
 
-/** admin：管理员控制台登录页；user：普通用户登录页。 */
-export type LoginMode = 'admin' | 'user'
-
-defineProps<{ hint?: string; mode?: LoginMode }>()
-const emit = defineEmits<{
-  success: [session: AuthSessionResult]
-  'switch-mode': [mode: LoginMode]
-}>()
+defineProps<{ hint?: string }>()
+const emit = defineEmits<{ success: [session: AuthSessionResult] }>()
 
 const REMEMBER_KEY = 'kos.loginAccount'
 
@@ -120,10 +105,6 @@ onMounted(() => {
   if (saved) username.value = saved
 })
 
-function switchMode(mode: LoginMode) {
-  error.value = ''
-  emit('switch-mode', mode)
-}
 function forgot() {
   ElMessage.info('请联系平台管理员重置密码')
 }
@@ -154,15 +135,15 @@ async function submit() {
 /* 登录页不跟随主题骨架：品牌区改用 logo 的深蓝主色（#071227 → #12306b），
    表单区仍用主题表面色——浅色主题下呈现品牌观感，深色主题下也不会刺眼。 */
 .lv-page{
-  display:grid;grid-template-columns:1.05fr .95fr;min-height:100dvh;background:var(--bg-base);font-family:var(--suite-font);
+  display:grid;grid-template-columns:1.05fr .95fr;min-height:100dvh;background:var(--bg-base);
 }
 .lv-brand{
   position:relative;overflow:hidden;
   display:flex;flex-direction:column;padding:46px 52px;color:#fff;
   background:
-    radial-gradient(120% 78% at 88% 6%,rgba(15,148,136,.5),rgba(15,148,136,0) 62%),
+    radial-gradient(120% 78% at 88% 6%,rgba(47,107,255,.5),rgba(47,107,255,0) 62%),
     radial-gradient(96% 62% at 4% 100%,rgba(24,184,200,.24),rgba(24,184,200,0) 64%),
-    linear-gradient(158deg,#0d2036 0%,#142f47 44%,#114951 100%);
+    linear-gradient(158deg,#071227 0%,#0b1d3e 44%,#12306b 100%);
 }
 /* 细网格：给整块深色底一点结构感；用径向遮罩四周渐隐，避免出现硬边 */
 .lv-brand::before{
@@ -198,18 +179,12 @@ async function submit() {
 }
 .lv-brand-foot{position:relative;z-index:1;font-size:11.5px;color:rgba(255,255,255,.72)}
 
-.lv-panel{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;place-items:center;padding:40px 32px}
+.lv-panel{display:grid;place-items:center;padding:40px 32px}
 .lv-card{
-  width:440px;max-width:100%;padding:clamp(24px,4vw,40px);border-radius:20px;
-  background:var(--bg-raised);border:1px solid var(--line-d);box-shadow:var(--suite-elevation);
+  width:400px;max-width:100%;padding:30px 30px 24px;border-radius:14px;
+  background:var(--bg-raised);border:1px solid var(--line-d);box-shadow:var(--sd-2);
 }
 .lv-head{margin-bottom:20px}
-.lv-badge{
-  display:inline-flex;align-items:center;gap:5px;margin-bottom:12px;padding:3px 10px;border-radius:999px;
-  font-size:11px;font-weight:600;color:var(--accent-text);
-  background:color-mix(in srgb,var(--brand-500) 12%,transparent);
-  border:1px solid color-mix(in srgb,var(--brand-500) 34%,transparent);
-}
 .lv-head h2{margin:0;font-size:22px;font-weight:700;color:var(--ink-900);letter-spacing:-.01em}
 .lv-head p{margin:7px 0 0;font-size:12.5px;color:var(--ink-500)}
 .lv-error{
@@ -231,30 +206,21 @@ async function submit() {
 .lv-remember{display:flex;align-items:center;gap:6px;color:var(--ink-600);cursor:pointer}
 .lv-link{background:none;border:0;padding:0;font:inherit;font-size:12px;font-weight:600;color:var(--accent-text);cursor:pointer}
 .lv-submit{
-  height:44px;margin-top:4px;border:0;border-radius:var(--suite-control);cursor:pointer;
+  height:42px;margin-top:4px;border:0;border-radius:8px;cursor:pointer;
   font-family:inherit;font-size:14px;font-weight:600;letter-spacing:.14em;color:#fff;
-  background:var(--suite-brand);
+  background:linear-gradient(180deg,var(--brand-500),var(--brand-600));
   box-shadow:0 2px 8px color-mix(in srgb,var(--brand-600) 30%,transparent);
   transition:opacity .16s var(--ease),transform .16s var(--ease);
 }
-.lv-submit:hover:not(:disabled){background:var(--suite-hover)}
+.lv-submit:hover{opacity:.94}
 .lv-submit:active{transform:translateY(1px)}
 .lv-submit:disabled{opacity:.55;cursor:not-allowed}
-.lv-foot{
-  margin-top:20px;padding-top:16px;border-top:1px solid var(--line-d);
-  font-size:12px;color:var(--ink-500);text-align:center;
-}
 .lv-hint{margin:12px 0 0;font-size:11px;line-height:1.7;color:var(--ink-400);text-align:center}
 
 @media(max-width:900px){
-  .lv-page{grid-template-columns:minmax(0,1fr)}
+  .lv-page{grid-template-columns:1fr}
   .lv-brand{padding:28px 24px}
   .lv-brand-body{margin:20px 0}
   .lv-brand-body h1{font-size:24px}
-}
-@media(max-width:480px){
-  .lv-panel{padding:20px 14px}
-  .lv-card{padding:22px 18px;overflow-wrap:anywhere}
-  .lv-input{min-width:0;max-width:100%}
 }
 </style>

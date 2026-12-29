@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.jh.knowledgeos.mapper.AgentMemoryMapper">
+  <insert id="insert">
+    INSERT INTO t_agent_memory(memory_code,namespace_code,agent_code,scope_type,scope_code,memory_level,content,tags_json,
+      source_type,source_ref,confidence,importance,expires_at,created_by_key_id,idempotency_key,payload_fingerprint)
+    VALUES(#{code},#{namespace},#{agent},#{scopeType},#{scopeCode},#{level},#{content},CAST(#{tagsJson} AS JSON),
+      #{sourceType},#{sourceRef},#{confidence},#{importance},#{expiresAt},#{keyId},#{idempotencyKey},#{payloadFingerprint})
+    ON DUPLICATE KEY UPDATE id=id
+  </insert>
+
+  <select id="findByIdempotency" resultType="map">
+    SELECT memory_code memoryCode,expires_at expiresAt,scope_type scopeType,scope_code scopeCode,
+      memory_level memoryLevel,content,payload_fingerprint payloadFingerprint
+    FROM t_agent_memory
+    WHERE namespace_code=#{namespace} AND agent_code=#{agent} AND idempotency_key=#{idempotencyKey} LIMIT 1
+  </select>
+
+  <select id="recall" resultType="map">
+    SELECT memory_code memoryCode,namespace_code namespaceCode,agent_code agentCode,scope_type scopeType,
+      scope_code scopeCode,memory_level memoryLevel,content,tags_json tags,source_type sourceType,source_ref sourceRef,
+      confidence,importance,expires_at expiresAt,created_time createdTime,updated_time updatedTime,
+      (MATCH(content) AGAINST(#{query} IN NATURAL LANGUAGE MODE) * 10)
+        + CASE WHEN #{query} != '' AND content LIKE CONCAT('%',#{query},'%') THEN 10 ELSE 0 END
+        + CASE WHEN #{query} != '' AND CAST(tags_json AS CHAR) LIKE CONCAT('%',#{query},'%') THEN 4 ELSE 0 END
+        + importance * confidence AS relevanceScore
+    FROM t_agent_memory
+    WHERE namespace_code=#{namespace} AND status='ACTIVE'
+      AND (expires_at IS NULL OR expires_at &gt; CURRENT_TIMESTAMP)
+      AND ((scope_type='AGENT' AND agent_code=#{agent}) OR
+           (scope_type=#{scopeType} AND scope_code=#{scopeCode}))
+      AND (#{query} = ''
+        OR MATCH(content) AGAINST(#{query} IN NATURAL LANGUAGE MODE) &gt; 0
+        OR content LIKE CONCAT('%',#{query},'%')
+        OR CAST(tags_json AS CHAR) LIKE CONCAT('%',#{query},'%'))
+    ORDER BY relevanceScore DESC,importance DESC,updated_time DESC,id DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="get" resultType="map">
+    SELECT memory_code memoryCode,namespace_code namespaceCode,agent_code agentCode,scope_type scopeType,
+      scope_code scopeCode,memory_level memoryLevel,content,tags_json tags,source_type sourceType,source_ref sourceRef,
+      confidence,importance,expires_at expiresAt,status,created_time createdTime,updated_time updatedTime
+    FROM t_agent_memory WHERE namespace_code=#{namespace} AND memory_code=#{code} LIMIT 1
+  </select>
+
+  <delete id="forget">
+    DELETE FROM t_agent_memory
+    WHERE namespace_code=#{namespace} AND memory_code=#{code}
+      AND (scope_type&lt;&gt;'AGENT' OR agent_code=#{agent})
+  </delete>
+
+  <select id="hasScopeAccess" resultType="boolean">
+    SELECT CASE WHEN COUNT(1) &gt; 0 THEN TRUE ELSE FALSE END
+    FROM t_agent_memory_scope_access
+    WHERE api_key_id=#{keyId} AND namespace_code=#{namespace}
+      AND scope_type=#{scopeType} AND scope_code=#{scopeCode} AND status='ACTIVE'
+      AND ((#{accessMode}='READ' AND can_read=1) OR (#{accessMode}='WRITE' AND can_write=1))
+  </select>
+
+  <select id="listScopeAccess" resultType="map">
+    SELECT scope_type scopeType,scope_code scopeCode,can_read canRead,can_write canWrite,
+      created_by_operator createdByOperator,created_time createdTime
+    FROM t_agent_memory_scope_access
+    WHERE api_key_id=#{keyId} AND namespace_code=#{namespace} AND status='ACTIVE'
+    ORDER BY scope_type,scope_code
+  </select>
+
+  <delete id="deleteScopeAccess">DELETE FROM t_agent_memory_scope_access WHERE api_key_id=#{keyId}</delete>
+
+  <insert id="insertScopeAccess">
+    INSERT INTO t_agent_memory_scope_access(api_key_id,namespace_code,scope_type,scope_code,can_read,can_write,status,created_by_operator)
+    VALUES(#{keyId},#{namespace},#{scopeType},#{scopeCode},#{canRead},#{canWrite},'ACTIVE',#{operatorId})
+  </insert>
+
+  <select id="hasPrincipalScopeAccess" resultType="boolean">
+    SELECT CASE WHEN COUNT(1) &gt; 0 THEN TRUE ELSE FALSE END
+    FROM t_principal_memory_scope_grant
+    WHERE principal_id=#{principalId} AND namespace_code=#{namespace}
+      AND scope_type=#{scopeType} AND scope_code=#{scopeCode} AND status='ACTIVE'
+      AND ((#{accessMode}='READ' AND can_read=1) OR (#{accessMode}='WRITE' AND can_write=1))
+  </select>
+
+  <select id="listPrincipalScopeAccess" resultType="map">
+    SELECT scope_type scopeType,scope_code scopeCode,can_read canRead,can_write canWrite,
+      created_by_operator createdByOperator,created_time createdTime
+    FROM t_principal_memory_scope_grant
+    WHERE principal_id=#{principalId} AND namespace_code=#{namespace} AND status='ACTIVE'
+    ORDER BY scope_type,scope_code
+  </select>
+
+  <!-- 主体自身的 AGENT 授权由 memory profile 播种，替换共享授权时不连带清除，
+       否则改一次共享授权就会把主体锁在自己的私有记忆之外。 -->
+  <delete id="deletePrincipalScopeAccess">DELETE FROM t_principal_memory_scope_grant
+    WHERE principal_id=#{principalId} AND NOT (scope_type='AGENT' AND scope_code &lt;=&gt; #{agentCode})</delete>
+
+  <insert id="insertPrincipalScopeAccess">
+    INSERT INTO t_principal_memory_scope_grant(principal_id,namespace_code,scope_type,scope_code,can_read,can_write,status,created_by_operator)
+    VALUES(#{principalId},#{namespace},#{scopeType},#{scopeCode},#{canRead},#{canWrite},'ACTIVE',#{operatorId})
+  </insert>
+
+  <select id="listManaged" resultType="map">
+    SELECT memory_code memoryCode,namespace_code namespaceCode,agent_code agentCode,scope_type scopeType,scope_code scopeCode,
+      memory_level memoryLevel,content,tags_json tags,source_type sourceType,source_ref sourceRef,confidence,importance,
+      expires_at expiresAt,status,created_time createdTime,updated_time updatedTime
+    FROM t_agent_memory
+    WHERE namespace_code=#{namespace}
+    <if test="status != null">AND status=#{status}</if>
+    <if test="scopeType != null">AND scope_type=#{scopeType}</if>
+    <if test="scopeCode != null">AND scope_code=#{scopeCode}</if>
+    ORDER BY updated_time DESC,id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <select id="getManaged" resultType="map">
+    SELECT memory_code memoryCode,namespace_code namespaceCode,agent_code agentCode,scope_type scopeType,scope_code scopeCode,status
+    FROM t_agent_memory WHERE namespace_code=#{namespace} AND memory_code=#{code} LIMIT 1
+  </select>
+
+  <update id="updateManagedStatus">
+    UPDATE t_agent_memory SET status=#{status},updated_time=CURRENT_TIMESTAMP
+    WHERE namespace_code=#{namespace} AND memory_code=#{code} AND status=#{expectedStatus}
+  </update>
+
+  <delete id="deleteManaged">
+    DELETE FROM t_agent_memory WHERE namespace_code=#{namespace} AND memory_code=#{code}
+  </delete>
+
+  <insert id="insertGovernanceEvent">
+    INSERT INTO t_agent_memory_governance_event(memory_code,namespace_code,agent_code,scope_type,scope_code,operation,
+      old_status,new_status,reason,operator_id)
+    VALUES(#{memoryCode},#{namespace},#{agentCode},#{scopeType},#{scopeCode},#{operation},#{oldStatus},#{newStatus},#{reason},#{operatorId})
+  </insert>
+
+  <select id="listGovernanceEvents" resultType="map">
+    SELECT memory_code memoryCode,agent_code agentCode,scope_type scopeType,scope_code scopeCode,operation,
+      old_status oldStatus,new_status newStatus,reason,operator_id operatorId,created_time createdTime
+    FROM t_agent_memory_governance_event
+    WHERE namespace_code=#{namespace}
+    ORDER BY created_time DESC,id DESC
+    LIMIT #{limit} OFFSET #{offset}
+  </select>
+
+  <delete id="purgeExpired">
+    DELETE FROM t_agent_memory
+    WHERE expires_at IS NOT NULL AND expires_at &lt; CURRENT_TIMESTAMP
+      AND (memory_level='L0' OR expires_at &lt; DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+  </delete>
+</mapper>

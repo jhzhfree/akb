@@ -52,6 +52,28 @@ export const changeOwnPassword = (
 ):Promise<ApiResponse<boolean>> =>
   axios.post('/api/auth/password', { oldPassword, newPassword })
 
+/* ---- 个人访问令牌（PAT） ---- */
+export type PersonalAccessToken = {
+  id:number; name:string; keyPrefix:string; scopes:string; status:string; expiresAt:string
+  createdTime?:string; lastUsedAt?:string
+}
+export type CreatedPersonalAccessToken = PersonalAccessToken & { secret:string }
+export const listPersonalAccessTokens = ():Promise<ApiResponse<PersonalAccessToken[]>> =>
+  axios.get('/api/me/personal-access-tokens')
+export const createPersonalAccessToken = (payload:{
+  name:string; expiresAt:string; scopes:string[]
+}):Promise<ApiResponse<CreatedPersonalAccessToken>> =>
+  axios.post('/api/me/personal-access-tokens', payload)
+export const revokePersonalAccessToken = (id:number):Promise<ApiResponse<boolean>> =>
+  axios.delete(`/api/me/personal-access-tokens/${id}`)
+/**
+ * 轮换：换发新明文并立即撤销旧令牌，用户主体与授权不变。
+ * 设计 5.1 要求不能通过编辑延长生命周期，所以到期时间必填——轮换走的是「重新签发」，
+ * 而不是「改一下日期」。新明文只在这一次响应里出现。
+ */
+export const rotatePersonalAccessToken = (id:number, expiresAt:string):Promise<ApiResponse<CreatedPersonalAccessToken>> =>
+  axios.post(`/api/me/personal-access-tokens/${id}/rotate`, { expiresAt })
+
 /* ---- 用户管理（系统管理员） ---- */
 
 export const listUsers = ():Promise<ApiResponse<UserAccount[]>> => axios.get('/api/users')

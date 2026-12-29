@@ -1,5 +1,13 @@
 <template>
   <div class="embed-panel">
+    <!-- 页面标题：eyebrow 是所属模块，主标题是菜单名（与其它 Tab 一致）。 -->
+    <header class="kb-section-head mb-3">
+      <div>
+        <div class="kb-eyebrow">接口服务</div>
+        <h1 class="kb-title mt-1">嵌入组件</h1>
+        <p class="kb-muted mt-1">生成一段可直接粘贴到业务页面的问答组件：选定知识库与外观，复制代码即可上线。</p>
+      </div>
+    </header>
     <PanelState v-if="!bases.length" title="暂无可用知识库" description="请先创建知识库，再生成嵌入组件代码。" />
 
     <template v-else>
@@ -8,7 +16,7 @@
           <h3>1. 选择知识库与外观</h3>
           <label>知识库</label>
           <el-select v-model="kbId" placeholder="选择知识库" style="width:100%">
-            <el-option v-for="b in bases" :key="b.id" :label="b.name" :value="b.id" />
+            <el-option v-for="b in bases" :key="b.id" :label="b.name" :value="b.baseCode" />
           </el-select>
 
           <label>组件标题</label>
@@ -26,6 +34,13 @@
             <el-option value="html" label="HTML（服务端渲染，客户端白名单清洗）" />
             <el-option value="text" label="纯文本（等宽展示，不做渲染）" />
           </el-select>
+
+          <div class="mt-2 flex items-center gap-2 text-[11px] text-ink-600">
+            <input id="embed-use-memory" type="checkbox" v-model="useMemory" class="accent-ink-700" />
+            <label for="embed-use-memory" class="cursor-pointer">
+              使用记忆（把该令牌积累的长期记忆并入生成上下文；只影响答案组织，不参与召回，默认关）
+            </label>
+          </div>
 
           <label>示例问题（用 | 分隔，可留空）</label>
           <el-input v-model="samples" placeholder="这份制度适用于哪些部门？|最近一次变更了什么？" />
@@ -102,14 +117,17 @@ import { unwrap } from '../api/knowledge'
 import { errorMessage } from '../utils/feedback'
 import PanelState from './PanelState.vue'
 import EmbedTokenLifecyclePanel from './EmbedTokenLifecyclePanel.vue'
+import { copyText } from '../utils/clipboard'
 
 const props = defineProps<{ bases: KnowledgeBase[] }>()
 
-const kbId = ref<number>(props.bases[0]?.id ?? 0)
+const kbId = ref<string>(props.bases[0]?.baseCode ?? '')
 const title = ref('知识库助手')
 const primary = ref('#2f6bff')
 const samples = ref('')
 const answerFormat = ref('markdown')
+/** 挂件默认不带记忆：它常嵌在对外页面上，一次普通提问不该悄悄带上历史。 */
+const useMemory = ref(false)
 const apiKey = ref('')
 const origin = ref('')
 const token = ref('')
@@ -147,6 +165,8 @@ const snippet = computed(() => {
     `data-title="${title.value}"`,
     `data-primary="${primary.value}"`,
     `data-answer-format="${answerFormat.value}"`,
+    // 只在开启时写进代码：默认关时那一行是噪音，读代码的人会以为它是必需的。
+    ...(useMemory.value ? ['data-use-memory="true"'] : []),
   ]
   if (samples.value.trim()) {
     attrs.push(`data-samples="${samples.value.trim()}"`)
@@ -185,12 +205,9 @@ async function issue() {
 }
 
 async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text)
-    ElMessage.success('已复制')
-  } catch {
-    ElMessage.warning('浏览器拒绝了剪贴板访问，请手动复制')
-  }
+  const ok = await copyText(text)
+  if (ok) ElMessage.success('已复制')
+  else ElMessage.warning('浏览器拒绝了剪贴板访问，请手动复制')
 }
 
 function openDemo() {

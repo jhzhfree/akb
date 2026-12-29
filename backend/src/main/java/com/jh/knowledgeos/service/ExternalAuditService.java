@@ -1,9 +1,13 @@
 package com.jh.knowledgeos.service;
 
+import org.springframework.beans.factory.annotation.Autowired;
+
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.jh.knowledgeos.common.ClientIpResolver;
 import com.jh.knowledgeos.config.ExternalCallPayloadFilter;
 import com.jh.knowledgeos.domain.ApiCallAudit;
 import com.jh.knowledgeos.domain.ApiKey;
+import com.jh.knowledgeos.domain.WorkloadIdentity;
 import com.jh.knowledgeos.mapper.ExternalApiMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -54,7 +58,7 @@ public class ExternalAuditService {
      * belongs here: the audit table is readable by the whole operations surface.</p>
      */
     private static final Set<String> SECRET_KEYS = new HashSet<String>(Arrays.asList("apikey", "apikeyid", "authorization", "token", "accesstoken",
-        "refreshtoken", "secret", "secretkey", "accesskey", "password", "passwd", "credential", "credentialsecret", "privatekey", "cookie", "sessionid"));
+        "refreshtoken", "secret", "secretkey", "accesskey", "password", "passwd", "credential", "credentialsecret", "privatekey", "cookie", "sessionid", "xakbworkloadassertion", "workloadassertion", "xoctopidentity", "registrationproof", "nonce", "credentialsha256"));
 
     private final ExternalApiMapper mapper;
 
@@ -62,9 +66,19 @@ public class ExternalAuditService {
 
     private final int payloadLimit;
 
-    public ExternalAuditService(ExternalApiMapper mapper, ObjectMapper json, @Value("${knowledge.external.audit-payload-chars:10000}") int payloadChars) {
+    private final ClientIpResolver clientIps;
+
+    /** 可选注入：审计只用它把知识库编码换成主键。 */
+    private KnowledgeBaseService knowledgeBases;
+
+    @Autowired(required = false)
+    public void setKnowledgeBases(KnowledgeBaseService service) { this.knowledgeBases = service; }
+
+    public ExternalAuditService(ExternalApiMapper mapper, ObjectMapper json, ClientIpResolver clientIps,
+        @Value("${knowledge.external.audit-payload-chars:10000}") int payloadChars) {
         this.mapper = mapper;
         this.json = json;
+        this.clientIps = clientIps;
         this.payloadLimit = Math.max(200, payloadChars);
     }
 
@@ -96,15 +110,37 @@ public class ExternalAuditService {
         ApiCallAudit audit = new ApiCallAudit();
         audit.setKeyId(key == null ? null : key.getId());
         audit.setKeyCode(key == null ? null : key.getKeyCode());
+        if (key != null && key.isWorkloadCredential()) {
+            audit.setApplicationPrincipalId(key.getPrincipalId());
+            audit.setWorkloadIdentityMode(key.getIdentityMode());
+            if (key.getWorkloadIdentity() != null) {
+                audit.setAgentPrincipalId(key.getWorkloadIdentity().getAgentPrincipalId());
+                audit.setWorkloadSessionId(key.getWorkloadIdentity().getSessionId());
+                audit.setWorkloadInvocationId(key.getWorkloadIdentity().getInvocationId());
+                audit.setProofProfile(key.getWorkloadIdentity().getProofProfile());
+                audit.setSigningKid(key.getWorkloadIdentity().getSigningKid());
+                audit.setAgentKeyRegistrationId(key.getWorkloadIdentity().getKeyRegistrationId());
+                audit.setWorkloadMessageId(key.getWorkloadIdentity().getMessageId());
+                audit.setWorkloadPlatformId(key.getWorkloadIdentity().getPlatformId());
+            }
+        }
         audit.setCallerName(callerName(key));
         audit.setTokenJti(embedToken == null ? null : embedToken.getJti());
         audit.setOrigin(embedToken == null ? null : embedToken.getOrigin());
+        audit.setCallerIp(clientIps.current());
         audit.setChannel(channel);
         audit.setMethod(method);
         audit.setKnowledgeBaseId(knowledgeBaseId);
         audit.setRequestParams(payload(requestParams));
         audit.setStatusCode(statusCode);
-        audit.setResponseData(payload(responseData));
+        Map<String, Object> callerAudit = CallerContext.audit();
+        Object auditedResponse = responseData;
+        if (!callerAudit.isEmpty()) {
+            Map<String, Object> envelope = new LinkedHashMap<>();
+            envelope.put("result", responseData); envelope.put("callerContext", callerAudit);
+            auditedResponse = envelope;
+        }
+        audit.setResponseData(payload(auditedResponse));
         audit.setDurationMs((int) Math.min(Math.max(durationMillis, 0), Integer.MAX_VALUE));
         audit.setTraceId(MDC.get("traceId"));
         audit.setMessage(truncate(message, MESSAGE_LIMIT));
@@ -243,7 +279,9 @@ public class ExternalAuditService {
         try {
             return Long.valueOf(String.valueOf(raw).trim());
         } catch (NumberFormatException e) {
-            return null;
+            // 不是数字就按知识库编码解析：否则传编码的调用在审计里连查的是哪个库都看不出来。
+            if (knowledgeBases == null) { return null; }
+            try { return knowledgeBases.resolveId(raw); } catch (RuntimeException ignored) { return null; }
         }
     }
 
@@ -253,7 +291,7 @@ public class ExternalAuditService {
     }
 
     public List<ApiCallAudit> recent(Long keyId, int limit) {
-        return mapper.listApiCallAudits(keyId, Math.min(Math.max(limit, 1), 200));
+        return mapper.listApiCallAudits(keyId, null, Math.min(Math.max(limit, 1), 200));
     }
 
     /**
@@ -263,19 +301,33 @@ public class ExternalAuditService {
         return mapper.listChannelAudits(channel, Math.min(Math.max(limit, 1), 200));
     }
 
+    /** Missing segments keep their column: a row that silently drops one cannot be aligned. */
+    private static String segment(String value) {
+        return value == null || value.trim().isEmpty() ? "—" : value.trim();
+    }
+
     /**
-     * How the caller knows itself.
+     * How the caller knows itself: 服务凭证名称 * Agent名称 * UUID.
      *
      * <p>The credential name is the integration's own label — "结算中心", "客服助手" — which is what
-     * an operator scanning the log recognises. The key code stays on the row as the stable
-     * identifier for joins, but it was never meant to be read by humans.</p>
+     * an operator scanning the log recognises. Agent calls add the Agent that signed and its
+     * UUID: one credential carries several Agents, and without them the row cannot tell which
+     * one made the call. The key code stays on the row as the stable identifier for joins, but
+     * it was never meant to be read by humans.</p>
      */
     private String callerName(ApiKey key) {
         if (key == null) {
             return null;
         }
         if (key.getName() != null && !key.getName().trim().isEmpty()) {
-            return key.getName().trim();
+            String name = key.getName().trim();
+            if (key.getWorkloadIdentity() != null) {
+                WorkloadIdentity identity = key.getWorkloadIdentity();
+                name = truncate(name, 80)
+                    + " * " + segment(identity.getTerminalAgentName())
+                    + " * " + segment(identity.getExternalAgentId());
+            }
+            return truncate(name, 128);
         }
         return key.getKeyCode();
     }

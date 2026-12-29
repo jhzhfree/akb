@@ -132,6 +132,12 @@
             <el-table-column label="阶段" width="110">
               <template #default="{ row }">{{ stageLabel(row.currentStage) || '—' }}</template>
             </el-table-column>
+            <el-table-column label="知识抽取" width="120">
+              <template #default="{ row }">{{ extractionLabel(row.extractionStatus) }}</template>
+            </el-table-column>
+            <el-table-column label="检索索引" width="100">
+              <template #default="{ row }">{{ indexLabel(row.indexStatus) }}</template>
+            </el-table-column>
             <el-table-column prop="chunkCount" label="内容块" width="90" />
             <el-table-column label="重跑" width="70">
               <template #default="{ row }">
@@ -147,6 +153,12 @@
                   :disabled="!isRetryableDocument(row)||retryingId===row.id"
                   :loading="retryingId===row.id"
                   @click.stop="retryDocumentRow(row)">重跑</el-button>
+                <!-- 只重跑抽取：解析成功但抽取为空时用它，避免为了重抽而把切片与证据编码整批换掉。 -->
+                <el-button
+                  link type="success" size="small"
+                  :disabled="Number(row.chunkCount||0)===0||reextractingId===row.id"
+                  :loading="reextractingId===row.id"
+                  @click.stop="reextractDocumentRow(row)">重跑抽取</el-button>
                 <el-button link type="info" size="small" @click.stop="openLog(row)">运行日志</el-button>
               </template>
             </el-table-column>
@@ -215,7 +227,7 @@ import type {
   BatchIngestStatus, IngestionRun, IngestionRunDetail, KnowledgeDocument, SourcePreview,
 } from '../types'
 import { documentStatusLabel, documentStatusTag, isRetryableDocument, stageLabel } from '../types'
-import { retryDocument, unwrap } from '../api/knowledge'
+import { reextractDocument, retryDocument, unwrap } from '../api/knowledge'
 import { confirmAction, notifyError, notifySuccess } from '../utils/feedback'
 import IngestionLogPanel from './IngestionLogPanel.vue'
 import ChunkExplorerPanel from './ChunkExplorerPanel.vue'
@@ -443,7 +455,8 @@ async function retryDocumentRow(row:KnowledgeDocument){
   retryingId.value = row.id
   try{
     const d = unwrap(await retryDocument(row.id),{})
-    const revision = d.chunkRevision ?? d.revision
+    // 后端重跑只返回 chunkRevision（没有裸 revision 字段）：revision 由服务端递增，旧的转 SUPERSEDED。
+    const revision = d.chunkRevision
     notifySuccess(
       `重跑完成：${Number(d.chunkCount||0)} 个 Chunk`
       + `${revision!==undefined?`，revision ${revision}`:''}`,
@@ -451,6 +464,43 @@ async function retryDocumentRow(row:KnowledgeDocument){
     emit('reloaded')
   }catch(e){ notifyError(e,'重跑失败') }
   finally{ retryingId.value = null }
+}
+
+/* ---- 只重跑抽取：复用已入库切片与证据编码，不重新解析 ---- */
+function extractionLabel(value?:string|null):string {
+  const labels:Record<string,string> = { RUNNING:'抽取中', EXTRACTED:'已完成', EMPTY:'无知识产出',
+    QUALITY_REJECTED:'候选未通过', PARTIAL:'后处理待重试', FAILED:'抽取失败' }
+  return value ? labels[value]||value : '未运行'
+}
+function indexLabel(value?:string|null):string {
+  const labels:Record<string,string> = { PENDING:'同步中', INDEXED:'已同步', FAILED:'同步失败', STALE:'待更新' }
+  return value ? labels[value]||value : '未运行'
+}
+const reextractingId = ref<number|null>(null)
+async function reextractDocumentRow(row:KnowledgeDocument){
+  // 与「重跑」的区别必须写清楚：一个是重新解析，一个只重抽。选错会白换一批证据编码。
+  try{
+    await confirmAction({
+      title:'只重跑抽取？',
+      message:`将复用《${row.title}》已入库的 ${Number(row.chunkCount||0)} 个切片与证据编码重新抽取，`
+        + '不重新解析文件，已有引用不会断。解析失败、或还没有切片的文档请用「重跑」。',
+      confirmText:'重跑抽取',
+    })
+  }catch{ return }
+  reextractingId.value = row.id
+  try{
+    const d = unwrap(await reextractDocument(row.id),{})
+    if(d.skipped){
+      notifyError(new Error(String(d.reason||'该文档暂无可用切片')),'无法重跑抽取')
+      return
+    }
+    notifySuccess(
+      `${extractionLabel(String(d.extractionStatus||''))}：卡片 ${Number(d.cards||0)} 条、断言 ${Number(d.claims||0)} 条`
+      + `，切片 ${Number(d.unitCount||0)} 个（已复用）`,
+    )
+    emit('reloaded')
+  }catch(e){ notifyError(e,'重跑抽取失败') }
+  finally{ reextractingId.value = null }
 }
 </script>
 

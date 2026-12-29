@@ -2,13 +2,14 @@ import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { ApiEnvelope, KnowledgeBase } from '../../types'
 import { ANSWER_FORMATS } from '../../api/contracts'
-import type { AnswerFormat } from '../../api/contracts'
+import type { AnswerFormat, ResponseMode } from '../../api/contracts'
 import { createExternalKey } from '../../api/external'
 import { unwrap } from '../../api/knowledge'
 // 格式化响应体的三个函数在组件里用（模板渲染），这里只留结构判定用的。
 import { asArray, asRecord, safeJson } from './lab-utils'
 import { getToken } from '../../api/auth'
 import { errorMessage as message } from '../../utils/feedback'
+import { copyText } from '../../utils/clipboard'
 
 export interface ExternalServiceLabProps { bases: KnowledgeBase[]; protocol?: 'rest' | 'mcp' | 'sse' | 'bus' }
 
@@ -23,13 +24,17 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
     baseUrl:'/api',
     apiKey:'',
     authMode:'header' as 'header' | 'bearer' | 'query',
-    knowledgeBaseId:null as number | null,
-    question:'报销流程是什么？',
+    knowledgeBaseId:null as string | null,
+    /** 留空：由当前知识库的「默认问题」回填（见下方 watch）。在这里写死一句，库里配好的
+        问句在联调台上就永远用不上，控制台与接口发出的也就不是同一句话。 */
+    question:'',
     topK:10,
     /** 最低相关度分数（0~1）：留空即不过滤，与不传这个参数完全一致。 */
     minScore:null as number | null,
     /** 答案交付格式：default / markdown / text / html，服务端回传的 answerFormat 是实际生效的那个。 */
     answerFormat:'default' as AnswerFormat,
+    /** 返回详略：minimal / basic / full，默认 full（当前全部字段，不裁剪）。 */
+    responseMode:'full' as ResponseMode,
     /** 流式答案交付方式：stream 逐片推 delta；final 只推检索过程，答案在 done 里整体交付。 */
     content:'stream' as 'stream' | 'final',
     code:'',
@@ -38,7 +43,14 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
 
   /** 未指定知识库时沿用控制台当前选择的库，避免默认请求直接报“缺少 knowledgeBaseId”。 */
   watch(() => props.bases, list => {
-    if (cfg.knowledgeBaseId == null && list.length) cfg.knowledgeBaseId = list[0].id
+    if (cfg.knowledgeBaseId == null && list.length) cfg.knowledgeBaseId = list[0].baseCode
+  }, { immediate:true })
+
+  /** 换库时把该库配的默认问题填进提问框：联调台与控制台发出的应当是同一句话，否则库里
+      配好的问句在这里永远用不上，试出来的结果也就不能代表一次真实调用。 */
+  watch(() => cfg.knowledgeBaseId, id => {
+    const base = (props.bases || []).find(v => v.baseCode === id)
+    cfg.question = base?.defaultQuery || ''
   }, { immediate:true })
 
   /* ---------------- 通用：请求构造与结果判定 ---------------- */
@@ -62,10 +74,12 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
   function absolute(url:string) {
     return /^https?:\/\//.test(url) ? url : window.location.origin + url
   }
-  function copy(text:string) {
-    navigator.clipboard.writeText(text)
-      .then(() => ElMessage.success('已复制到剪贴板'))
-      .catch(() => ElMessage.warning('浏览器拒绝了剪贴板访问，请手动复制'))
+  async function copy(text:string) {
+    // 非安全上下文（http + 内网 IP）下 navigator.clipboard 不存在，直接调会在取值处
+    // 同步抛错、catch 接不到，表现就是点了没反应；copyText 内部带兜底路径。
+    const ok = await copyText(text)
+    if (ok) ElMessage.success('已复制到剪贴板')
+    else ElMessage.warning('浏览器拒绝了剪贴板访问，请手动复制')
   }
   function curlOf(method:string, url:string, body?:string) {
     const lines = [`curl -X ${method} '${absolute(url)}'`]
@@ -109,12 +123,14 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
 
   /* ---------------- RESTful ---------------- */
 
-  interface RestEndpoint { key:string; method:'GET' | 'POST'; path:string; summary:string }
+  interface RestEndpoint { key:string; method:'GET' | 'POST' | 'DELETE'; path:string; summary:string }
   const REST_ENDPOINTS:RestEndpoint[] = [
+    { key:'connection', method:'GET', path:'/v1/external/connection', summary:'检查连接与服务凭证（不验证身份、不检索）' },
     { key:'bases', method:'GET', path:'/v1/external/bases', summary:'可见知识库列表' },
     { key:'overview', method:'GET', path:'/v1/external/overview', summary:'知识库概览计数' },
     { key:'query', method:'POST', path:'/v1/external/query', summary:'可追溯问答' },
     { key:'search', method:'POST', path:'/v1/external/search', summary:'检索（不生成答案）' },
+    { key:'retrievals', method:'POST', path:'/v1/external/kb/retrievals', summary:'第三方检索协议（chunks[] + 可选 answer）' },
     { key:'cards', method:'GET', path:'/v1/external/cards', summary:'知识卡片清单' },
     { key:'card', method:'GET', path:'/v1/external/cards/{code}', summary:'知识卡片详情' },
     { key:'claims', method:'GET', path:'/v1/external/claims', summary:'断言清单' },
@@ -123,6 +139,9 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
     { key:'graph', method:'GET', path:'/v1/external/graph/{code}', summary:'图谱邻域' },
     { key:'trace', method:'GET', path:'/v1/external/queries/{queryId}', summary:'问答链路回放' },
     { key:'ingest', method:'POST', path:'/v1/external/documents/text', summary:'文本接入（INGEST）' },
+    { key:'memoryCapture', method:'POST', path:'/v1/external/memories/capture', summary:'写入 Agent 记忆（MEMORY_WRITE）' },
+    { key:'memoryRecall', method:'POST', path:'/v1/external/memories/recall', summary:'召回 Agent 记忆（MEMORY_READ）' },
+    { key:'memoryForget', method:'DELETE', path:'/v1/external/memories/{code}', summary:'删除一条记忆（MEMORY_WRITE）' },
   ]
 
   /**
@@ -130,10 +149,20 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
    * 否则"看到的参数"和"发出去的参数"会各说一套，调不通时最难排查的就是这个。
    */
   const REST_PARAM_DOCS:Record<string, string> = {
+    connection:'无需知识库 ID 或问题；仅验证服务 Key，不验证 Agent 身份及检索权限',
     bases:'无参数；knowledgeBaseId 由凭证绑定解析',
     overview:'knowledgeBaseId（可选）',
-    query:'knowledgeBaseId（可选）· question（必填）· topK（1–50，默认 10）· permissionTags[]（可选）· answerFormat（default / markdown / text / html，默认 default）· minScore（0~1，可选，最低相关度）',
-    search:'同 /query（answerFormat 对返回内容无影响，这里没有答案正文）· minScore（0~1，可选）过滤候选，返回的 returned 是过滤后条数',
+    query: 'knowledgeBaseId（可选）· question（必填）· topK（1–50，默认 10）· '
+      + 'permissionTags[]（可选）· answerFormat（default / markdown / text / html，默认 default）· '
+      + 'minScore（0~1，可选，最低相关度）· '
+      + 'responseMode（minimal / basic / full，默认 full：minimal 只给答案与数量口径，basic 补回 candidates 与 selectedContext）',
+    search:'同 /query（answerFormat 与 responseMode 都对返回生效：minimal 只给证据，basic 补回 candidates）· '
+      + 'minScore（0~1，可选）过滤候选，返回的 returned 是过滤后条数',
+    // 协议的库标识是请求头 X-Knowledge-Base-Id（KB_ 开头的知识库 ID）；联调台不带自定义头，
+    // 所以模板里用 body 的 knowledgeBaseId——服务端两个入口都认，效果一样。
+    retrievals:'X-Knowledge-Base-Id 头（必填，KB_ 开头的知识库 ID；联调台可用 body 的 knowledgeBaseId）· '
+      + 'question（必填）· topK（1–50，默认 10）· '
+      + 'includeAnswer（默认 false：只召回，约 0.4s；true 时额外返回 answer，约 6s）',
     cards:'knowledgeBaseId（可选）',
     card:'code（路径，必填）· knowledgeBaseId（可选）',
     claims:'knowledgeBaseId（可选）',
@@ -142,6 +171,14 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
     graph:'code（路径，必填）· knowledgeBaseId（可选）· depth（默认 2）· limit（默认 50）',
     trace:'queryId（路径，必填）',
     ingest:'knowledgeBaseId（可选）· title（可选）· text（必填）· permissionTags[]（可选）',
+    // 记忆接口只认服务端 API Key：嵌入令牌会被明确拒绝（它不该能读写记忆库）。
+    memoryCapture:'memoryLevel（L0 / L1 / L2 / L3，必填）· scopeType（AGENT / TEAM / PROJECT / TASK / WORKFLOW / SESSION，必填）· '
+      + 'content（必填，≤4000 字符）· tags[] · sourceType · sourceRef · idempotencyKey（重试用，避免重复写入）· '
+      + 'confidence（0~1，默认 0.7）· importance（1~5，默认 3）· expiresInDays（1~3650，默认按级别）· '
+      + 'scopeCode（非 AGENT 作用域必填，且该 Key 需先获准访问）',
+    memoryRecall:'query（必填，≤300 字符）· scopeType（默认 AGENT）· scopeCode · limit（默认 10，最多 50）。'
+      + '召回是子串匹配：查不到时试试更短的词',
+    memoryForget:'code（路径，必填）：填入上方「对象编码」，留空会打到列表端点上',
   }
 
   const restKey = ref('query')
@@ -176,7 +213,35 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
       // 只在填了阈值时带上：留空与服务端“未传”是同一回事，不该顺手下发一个 0。
       // Number.isFinite 同时挡住空输入框留下的空串。
       if (Number.isFinite(cfg.minScore)) body.minScore = cfg.minScore
+      // 返回详略显式写进模板：默认 full 与不传等价，但写出来调用方才知道有这个开关。
+      body.responseMode = cfg.responseMode
       return JSON.stringify(body, null, 2)
+    }
+    if (endpoint.key === 'retrievals') {
+      return JSON.stringify({
+        knowledgeBaseId:cfg.knowledgeBaseId,
+        question:cfg.question,
+        topK:cfg.topK,
+        // 显式写 false 而不是省略：默认值写出来调用方才知道有这个开关，
+        // 而"默认只召回"正是这个接口能在 5s 内返回的原因。
+        includeAnswer:false,
+      }, null, 2)
+    }
+    if (endpoint.key === 'memoryCapture') {
+      return JSON.stringify({
+        memoryLevel:'L1',
+        scopeType:'AGENT',
+        content:'用户偏好：报销说明必须给出金额上限与审批层级',
+        tags:['偏好', '报销'],
+        sourceType:'MANUAL',
+        // 幂等键每次生成新的：联调台是手工点的，同一份模板连点两次应当写入两条，
+        // 而不是被幂等挡掉一条让人以为没生效。
+        idempotencyKey:'lab-' + Date.now(),
+        importance:3,
+      }, null, 2)
+    }
+    if (endpoint.key === 'memoryRecall') {
+      return JSON.stringify({ query:cfg.question, scopeType:'AGENT', limit:5 }, null, 2)
     }
     if (endpoint.key === 'ingest') {
       return JSON.stringify({
@@ -250,6 +315,12 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
       // 说清楚是哪一种，省得拿一枚只读凭证反复重试写入接口。
       const hint = call.status === 403 ? ' — 凭证缺少该接口所需的权限范围（接入文本需要 INGEST）' : ''
       return { verdict:'FAIL' as const, note:`HTTP ${call.status}：${asRecord(call.json).message || call.text.slice(0, 120)}${hint}` }
+    }
+    // 协议接口的响应不包 ApiResponse：成功就是一个裸的 {chunks:[...]}，
+    // 判据是"有没有 chunks 数组"，不是 success 标志。
+    if (endpoint.key === 'retrievals') {
+      const chunks = asArray(asRecord(call.json).chunks)
+      return { verdict:'PASS' as const, note:`chunks ${chunks.length} 条` }
     }
     const envelope = asRecord(call.json)
     if (envelope.success !== true) {
@@ -374,6 +445,11 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
 
   async function sendRest(endpoint:RestEndpoint | null, expect?:number) {
     if (!endpoint) return
+    if (!expect && !cfg.apiKey.trim()) { ElMessage.warning('请先填写 API 密钥；控制台登录不会自动提供服务凭证'); return }
+    if (!expect && ['query', 'search', 'retrievals'].includes(endpoint.key)) {
+      const question = asRecord(safeJson(restBody.value)).question
+      if (typeof question !== 'string' || !question.trim()) { ElMessage.warning('请在请求正文中填写非空 question'); return }
+    }
     sending.value = true
     const label = `${endpoint.method} ${endpoint.path} — ${endpoint.summary}`
     // 立刻落一条记录：拿到响应前的等待也要看得见，否则慢接口和“点了没反应”无法区分。
@@ -437,6 +513,8 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
       knowledgeBaseId:cfg.knowledgeBaseId, question:cfg.question, topK:cfg.topK, ...extra })
     await step('search', body(Number.isFinite(cfg.minScore) ? { minScore:cfg.minScore } : {}))
     await step('query', body(Number.isFinite(cfg.minScore) ? { minScore:cfg.minScore } : {}))
+    // 协议接口一并纳入冒烟：它是给第三方 Agent 平台用的，联调台里不跑就只有对接那天才被发现。
+    await step('retrievals', body({}))
     const cards = await step('cards')
     const firstCard = asRecord(asArray(asRecord(cards).data)[0])
     // 列表里的编码字段过去随对象类型而变（knowledgeCode / claimCode / evidenceCode），
@@ -501,7 +579,7 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
       key:'callQuery', label:'tools/call knowledge_query',
       body:() => ({ jsonrpc:'2.0', id:3, method:'tools/call', params:{
         name:'knowledge_query', arguments:{
-          knowledgeBaseId:cfg.knowledgeBaseId ?? 1, question:cfg.question, topK:cfg.topK, answerFormat:cfg.answerFormat,
+          knowledgeBaseId:cfg.knowledgeBaseId ?? '', question:cfg.question, topK:cfg.topK, answerFormat:cfg.answerFormat,
           ...(Number.isFinite(cfg.minScore) ? { minScore:cfg.minScore } : {}),
         },
       } }),
@@ -510,7 +588,7 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
       key:'callSearch', label:'tools/call knowledge_search',
       body:() => ({ jsonrpc:'2.0', id:4, method:'tools/call', params:{
         name:'knowledge_search', arguments:{
-          knowledgeBaseId:cfg.knowledgeBaseId ?? 1, query:cfg.question, topK:cfg.topK,
+          knowledgeBaseId:cfg.knowledgeBaseId ?? '', query:cfg.question, topK:cfg.topK,
           ...(Number.isFinite(cfg.minScore) ? { minScore:cfg.minScore } : {}),
         },
       } }),
@@ -520,34 +598,34 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
       body:() => ({ jsonrpc:'2.0', id:5, method:'tools/call', params:{ name:'list_knowledge_bases', arguments:{} } }),
     },
     {
-      key:'callCards', label:'tools/call list_knowledge_cards',
+      key:'callCards', label:'tools/call list_knowledge_objects（CARD）',
       body:() => ({ jsonrpc:'2.0', id:6, method:'tools/call', params:{
-        name:'list_knowledge_cards', arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? 1 },
+        name:'list_knowledge_objects', arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? '', objectType:'CARD' },
       } }),
     },
     {
-      key:'callCard', label:'tools/call get_knowledge_card',
+      key:'callCard', label:'tools/call get_knowledge_object（CARD）',
       body:() => ({ jsonrpc:'2.0', id:7, method:'tools/call', params:{
-        name:'get_knowledge_card', arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? 1, code:cfg.code || 'CARD-DEMO' },
+        name:'get_knowledge_object', arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? '', objectType:'CARD', code:cfg.code || 'CARD-DEMO' },
       } }),
     },
     {
-      key:'callClaims', label:'tools/call list_claims',
+      key:'callClaims', label:'tools/call list_knowledge_objects（CLAIM）',
       body:() => ({ jsonrpc:'2.0', id:8, method:'tools/call', params:{
-        name:'list_claims', arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? 1 },
+        name:'list_knowledge_objects', arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? '', objectType:'CLAIM' },
       } }),
     },
     {
       key:'callGraph', label:'tools/call graph_neighbors',
       body:() => ({ jsonrpc:'2.0', id:9, method:'tools/call', params:{
-        name:'graph_neighbors', arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? 1, code:cfg.code || 'CARD-DEMO', depth:2, limit:50 },
+        name:'graph_neighbors', arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? '', code:cfg.code || 'CARD-DEMO', depth:2, limit:50 },
       } }),
     },
     {
       key:'callIngest', label:'tools/call ingest_text（需 INGEST 权限）',
       body:() => ({ jsonrpc:'2.0', id:10, method:'tools/call', params:{
         name:'ingest_text', arguments:{
-          knowledgeBaseId:cfg.knowledgeBaseId ?? 1, title:'联调台 MCP 接入', text:'这是一段来自 MCP 的测试文本。',
+          knowledgeBaseId:cfg.knowledgeBaseId ?? '', title:'联调台 MCP 接入', text:'这是一段来自 MCP 的测试文本。',
         },
       } }),
     },
@@ -555,7 +633,7 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
     {
       key:'resourcesRead', label:'resources/read',
       body:() => ({ jsonrpc:'2.0', id:12, method:'resources/read', params:{
-        uri:`knowledge://kb/${cfg.knowledgeBaseId ?? 1}`,
+        uri:`knowledge://kb/${cfg.knowledgeBaseId ?? ''}`,
       } }),
     },
     { key:'ping', label:'ping', body:() => ({ jsonrpc:'2.0', id:13, method:'ping', params:{} }) },
@@ -643,8 +721,15 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
   }
 
   async function sendMcp() {
+    if (!cfg.apiKey.trim()) { ElMessage.warning('请先填写 API 密钥'); return }
     mcpSending.value = true
     const payload = safeJson(mcpBody.value) ?? {}
+    const params = asRecord(asRecord(payload).params)
+    if (['knowledge_search', 'knowledge_query'].includes(String(params.name))) {
+      const args = asRecord(params.arguments)
+      const question = params.name === 'knowledge_search' ? args.query : args.question
+      if (typeof question !== 'string' || !question.trim()) { ElMessage.warning('请在工具参数中填写非空检索问题'); mcpSending.value = false; return }
+    }
     const method = String(asRecord(payload).method || '—')
     const id = pushLog({
       channel:'MCP', label:`MCP ${method}`, method:'POST', url:`${prefix()}/mcp`, status:0, durationMs:0,
@@ -724,7 +809,7 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
       const call = await rawMcp({
         jsonrpc:'2.0', id:3, method:'tools/call', params:{
           name:'knowledge_query',
-          arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? 1, question:cfg.question, topK:cfg.topK,
+          arguments:{ knowledgeBaseId:cfg.knowledgeBaseId ?? '', question:cfg.question, topK:cfg.topK,
             ...(Number.isFinite(cfg.minScore) ? { minScore:cfg.minScore } : {}) },
         },
       })
@@ -810,6 +895,8 @@ export function useExternalServiceLab(props: ExternalServiceLabProps) {
   }
 
   async function startSse() {
+    if (!cfg.apiKey.trim()) { ElMessage.warning('请先填写 API 密钥'); return }
+    if (sseKind.value === 'query' && !cfg.question.trim()) { ElMessage.warning('请填写用于检索的问题'); return }
     if (sseRunning.value) return
     const url = sseUrl()
     sseEvents.value = []

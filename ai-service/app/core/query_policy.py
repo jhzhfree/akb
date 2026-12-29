@@ -30,10 +30,13 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.core.config import DATA_DIR
+from app.core.config import BASE_DIR, DATA_DIR
 from app.core.config import settings as env_settings
 
 POLICY_FILE = DATA_DIR / "query_policy.json"
+# 出厂默认随代码发布、进版本库；运行时的那份在 DATA_DIR 里（通常是个持久卷，已经存在的
+# 卷不会被新镜像覆盖）。所以只在镜像里放文件是不够的，首次启动要从这里播种一次。
+DEFAULT_POLICY_FILE = BASE_DIR / "config" / "query_policy.defaults.json"
 POLICY_FILE_MODE = 0o600
 POLICY_VERSION = "query-policy-v1"
 
@@ -63,7 +66,7 @@ CHANNEL_DESCRIPTIONS = {
 # The two channels that carry verbatim document chunks carry the most citation-ready
 # evidence: an answer quoting a chunk can point at evidenceCode + evidenceHash, while a
 # card or graph path often cannot. They therefore start level with structured objects
-# instead of below them — see STABILITY-OPTIMIZATION-PLAN.md section B2.
+# instead of below them — see docs/design/STABILITY-OPTIMIZATION-PLAN.md section B2.
 DEFAULT_CHANNEL_WEIGHTS = {
     "bm25": 1.15,
     "vector": 1.15,
@@ -306,7 +309,7 @@ class FusionPolicy(BaseModel):
 
 
 class RerankPolicy(BaseModel):
-    """Rerank node behaviour; ``topN = 0`` reranks every fused candidate."""
+    """Rerank node behaviour; zero selects a bounded automatic depth."""
 
     enabled: bool = True
     topN: int = Field(default=0, ge=0, le=200)
@@ -385,6 +388,8 @@ def default_policy() -> QueryPolicy:
 # policy — one library cannot quietly change what "no answer" means for everybody else.
 OVERRIDABLE_FIELDS = (
     ("route", "defaultStrategies"),
+    ("route", "rules"),
+    ("route", "enabled"),
     ("recall", "channels"),
     ("recall", "recallMultiplier"),
     ("recall", "minRecallCandidates"),
@@ -448,7 +453,7 @@ DEFAULT_PROFILE = "default"
 
 
 def _now() -> str:
-    return datetime.datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+    return datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 def _summary_of(policy: QueryPolicy) -> dict[str, Any]:
@@ -484,15 +489,73 @@ def _coerce_name(raw: str) -> str:
     """
     text = str(raw or "")
     if "%" in text:
-        try:
-            text = urllib.parse.unquote(text, encoding="utf-8", errors="replace")
-        except Exception:
-            pass
+        text = urllib.parse.unquote(text, encoding="utf-8", errors="replace")
     return _profile_name(text)
+
+
+def _seed_defaults() -> None:
+    """Bring the shipped default profiles into the data directory.
+
+    The data directory is normally a persistent volume, and a volume that already
+    exists is never refreshed from a newer image — a deployment that only ships the
+    file inside the image keeps running on whatever was there at first start.
+
+    Two situations, both of which have to end with the shipped profiles present:
+
+    - No file yet (fresh volume): write the shipped store as-is.
+    - File exists but lacks some shipped profiles: add only the missing ones. A
+      production box that has been running with a single ``default`` profile is
+      exactly this case — the file exists, so a create-if-missing seed would
+      silently do nothing and the console would keep showing one strategy.
+
+    Existing profiles are never overwritten: they may have been edited on purpose.
+    """
+    if not DEFAULT_POLICY_FILE.exists():
+        return
+    try:
+        shipped = json.loads(DEFAULT_POLICY_FILE.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("shipped query policy defaults unreadable: %s", exc)
+        return
+    if not (isinstance(shipped, dict) and isinstance(shipped.get("profiles"), dict) and shipped["profiles"]):
+        return
+    shipped_profiles = shipped["profiles"]
+
+    if not POLICY_FILE.exists():
+        try:
+            _write_store(shipped)
+            logger.info("seeded query policy with %d shipped profiles", len(shipped_profiles))
+        except Exception as exc:
+            logger.warning("could not seed query policy defaults: %s", exc)
+        return
+
+    try:
+        current = json.loads(POLICY_FILE.read_text(encoding="utf-8"))
+    except Exception as exc:
+        logger.warning("existing query policy unreadable, leaving it untouched: %s", exc)
+        return
+    if not isinstance(current, dict):
+        return
+    profiles = current.get("profiles")
+    if not isinstance(profiles, dict) or not profiles:
+        # 旧版单策略文件：结构不同，交给读取逻辑按 legacy 处理，这里不动它。
+        logger.info("query policy uses the legacy single-policy layout, skipping profile top-up")
+        return
+    missing = [name for name in shipped_profiles if name not in profiles]
+    if not missing:
+        return
+    for name in missing:
+        profiles[name] = shipped_profiles[name]
+    try:
+        _write_store(current)
+        logger.info("added %d missing shipped profiles: %s", len(missing), ", ".join(missing))
+    except Exception as exc:
+        logger.warning("could not add missing policy profiles: %s", exc)
 
 
 def _read_store() -> dict[str, Any]:
     """Read the persisted policy store, promoting a legacy single-policy file on the fly."""
+    _seed_defaults()
     store: dict[str, Any] = {"active": DEFAULT_PROFILE, "profiles": {}}
     if POLICY_FILE.exists():
         try:
@@ -590,6 +653,35 @@ def reset_policy() -> QueryPolicy:
         _write_store(store)
         _cache = policy
         return policy
+
+
+def restore_shipped_defaults() -> dict[str, Any]:
+    """Put the shipped default store back: same strategies, same active one.
+
+    Different from reset_policy(), which only resets the active profile to the built-in
+    policy and keeps every other profile as it was. This one restores the whole set from
+    config/query_policy.defaults.json — the way back from a store that lost strategies or
+    accumulated edits. Used by "restore defaults" in the console.
+    """
+    global _cache
+    if not DEFAULT_POLICY_FILE.exists():
+        raise FileNotFoundError("shipped defaults file missing: %s" % DEFAULT_POLICY_FILE)
+    try:
+        raw = json.loads(DEFAULT_POLICY_FILE.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise ValueError("shipped defaults file is unreadable: %s" % exc) from exc
+    if not (isinstance(raw, dict) and isinstance(raw.get("profiles"), dict) and raw["profiles"]):
+        raise ValueError("shipped defaults file has no profiles")
+    with _lock:
+        _write_store(raw)
+        _cache = None
+    logger.info("restored query policy from shipped defaults: %d profiles", len(raw["profiles"]))
+    return {
+        "restored": True,
+        "source": str(DEFAULT_POLICY_FILE),
+        "active": raw.get("active"),
+        "profiles": list(raw["profiles"].keys()),
+    }
 
 
 def list_profiles() -> dict[str, Any]:

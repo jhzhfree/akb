@@ -53,7 +53,7 @@ echo '[16/44] Configuration contract'
 python scripts/check-config.py
 
 echo '[17/44] Flyway ordering / XML structure'
-python -c 'from pathlib import Path;import re,xml.etree.ElementTree as ET;ET.parse("backend/src/main/resources/mapper/KnowledgeMapper.xml");m=list(sorted(Path("backend/src/main/resources/db/migration").glob("V*__*.sql")));v=[int(re.match(r"V([0-9]+)__",p.name).group(1)) for p in m];assert v==sorted(set(v));print(" migrations=",[p.name for p in m])'
+python -c 'from pathlib import Path;import re,xml.etree.ElementTree as ET;ET.parse("backend/src/main/resources/mapper/KnowledgeMapper.xml");m=list(Path("backend/src/main/resources/db/migration").glob("V*__*.sql"));m.sort(key=lambda p:int(re.match(r"V([0-9]+)__",p.name).group(1)));v=[int(re.match(r"V([0-9]+)__",p.name).group(1)) for p in m];assert v==sorted(set(v));print(" migrations=",[p.name for p in m])'
 
 echo '[18/44] Java 8 forbidden API scan'
 ! grep -R -nE 'Map\.of\(|List\.of\(|Set\.of\(|\bvar\s+[A-Za-z_]' backend/src/main/java backend/src/test/java
@@ -69,7 +69,8 @@ python3 scripts/check-frontend-typescript.py
 true # covered by check-frontend-typescript.py
 
 echo '[22/44] RC API boundary checks'
-grep -q 'QueryRequest' backend/src/main/java/com/jh/knowledgeos/controller/KnowledgeController.java
+grep -q 'QueryRequest' backend/src/main/java/com/jh/knowledgeos/controller/KnowledgeQueryController.java
+grep -q 'ApiResponse<QueryResponse>' backend/src/main/java/com/jh/knowledgeos/controller/KnowledgeQueryController.java
 grep -q 'springdoc-openapi-ui' backend/pom.xml
 grep -q 'StartupDiagnostics' backend/src/main/java/com/jh/knowledgeos/config/StartupDiagnostics.java
 
@@ -78,12 +79,12 @@ test -f deploy/docker-compose.prod.yml
 test -f .env.production.example
 test -f scripts/e2e-test.py
 test -f scripts/diagnose.sh
-test -f RC-FINAL.md
+test -f docs/release/RC-CHECKLIST.md
 
 echo '[24/44] Compose / operational delivery'
 python -c 'import yaml;[yaml.safe_load(open(p,encoding="utf-8")) for p in ["docker-compose.yml","deploy/docker-compose.prod.yml","monitoring/prometheus.yml","monitoring/alerts.yml","monitoring/grafana/provisioning/datasources/prometheus.yml","monitoring/grafana/provisioning/dashboards/llmkb.yml"]];print(" compose/monitoring yaml ok")'
 test -f monitoring/grafana/dashboards/llmkb-slo.json
-test -f DUAL-RETRIEVAL-ELASTICSEARCH-MILVUS.md
+test -f docs/design/DUAL-RETRIEVAL-ELASTICSEARCH-MILVUS.md
 test -f scripts/fault-injection-indexing.sh
 
 echo '[25/44] Maintainability refactor contract'
@@ -176,3 +177,9 @@ python3 scripts/check-acl-phase17-answer-qualification.py
 echo "[52/52] ACL Phase 18 answer-quality operations"
 python3 scripts/check-acl-phase18-answer-quality-operations.py
 python3 scripts/check-phase19-okf-v02.py
+
+echo "[53/53] Frontend secure-context API contract"
+python3 scripts/check-frontend-secure-context.py
+
+echo "[54/54] Contract resource packaging"
+python3 scripts/check-contract-resource-packaging.py

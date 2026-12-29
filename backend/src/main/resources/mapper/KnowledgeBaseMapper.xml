@@ -17,11 +17,14 @@
 <update id="updateKnowledgeBase">UPDATE t_knowledge_base SET name=#{name},description=#{description},visibility=#{visibility},owner_group_id=#{ownerGroupId},default_query=#{defaultQuery} WHERE id=#{id}</update>
 
 <update id="updateKnowledgeBaseOwner">UPDATE t_knowledge_base SET created_by=#{createdBy} WHERE id=#{id} AND created_by IS NULL</update>
+<delete id="deleteKnowledgeBase">DELETE FROM t_knowledge_base WHERE id=#{id}</delete>
 
 <select id="getKbScenario" resultType="map">SELECT knowledge_base_id knowledgeBaseId,scenario,profile_json profileJson,updated_by updatedBy,updated_time updatedTime FROM t_kb_scenario WHERE knowledge_base_id=#{kb}</select>
 
 <insert id="saveKbScenario">INSERT INTO t_kb_scenario(knowledge_base_id,scenario,profile_json,updated_by) VALUES(#{kb},#{scenario},#{profileJson},#{updatedBy}) ON DUPLICATE KEY UPDATE scenario=#{scenario},profile_json=#{profileJson},updated_by=#{updatedBy}</insert>
 
 <delete id="resetKbScenario">DELETE FROM t_kb_scenario WHERE knowledge_base_id=#{kb}</delete>
+
+<update id="detachKnowledgeBaseFromApiKeys">UPDATE t_api_key SET knowledge_base_id=NULL WHERE knowledge_base_id=#{kb}</update>
 
 </mapper>

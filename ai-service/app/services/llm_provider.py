@@ -4,11 +4,11 @@ import json
 import logging
 import re
 import time
+from collections.abc import AsyncIterator
 from functools import lru_cache
 from typing import Any
 
 import httpx
-from typing import AsyncIterator
 
 from app.core.runtime_settings import LlmSettings, load_model_settings
 
@@ -46,8 +46,7 @@ class LlmProvider:
         empty even though the model did the work, and the caller cannot tell that from a refusal.
         """
         text = await self.generate(prompt, max_tokens=max_tokens)
-        match = re.search(r"\{.*\}", text, re.S)
-        return json.loads(match.group(0)) if match else None
+        return _parse_json_object(text)
 
     async def test(self) -> dict[str, Any]:
         """Probe connectivity with a tiny request and report latency."""
@@ -103,25 +102,24 @@ class OllamaProvider(LlmProvider):
         options: dict[str, Any] = {"temperature": self._config.temperature}
         if max_tokens:
             options["num_predict"] = int(max_tokens)
-        async with httpx.AsyncClient(timeout=self._config.timeout) as client:
-            async with client.stream(
-                "POST",
-                self._config.base_url.rstrip("/") + "/api/generate",
-                json={"model": self._config.model, "prompt": prompt, "stream": True, "options": options},
-            ) as response:
-                response.raise_for_status()
-                async for line in response.aiter_lines():
-                    if not line.strip():
-                        continue
-                    try:
-                        payload = json.loads(line)
-                    except ValueError:
-                        continue
-                    piece = payload.get("response") or ""
-                    if piece:
-                        yield piece
-                    if payload.get("done"):
-                        break
+        async with httpx.AsyncClient(timeout=self._config.timeout) as client, client.stream(
+            "POST",
+            self._config.base_url.rstrip("/") + "/api/generate",
+            json={"model": self._config.model, "prompt": prompt, "stream": True, "options": options},
+        ) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                if not line.strip():
+                    continue
+                try:
+                    payload = json.loads(line)
+                except ValueError:
+                    continue
+                piece = payload.get("response") or ""
+                if piece:
+                    yield piece
+                if payload.get("done"):
+                    break
 
 
 class OpenAICompatibleProvider(LlmProvider):
@@ -184,38 +182,37 @@ class OpenAICompatibleProvider(LlmProvider):
         the answer gates judge text the reader never sees.
         """
         budget = int(max_tokens or min(self._config.max_tokens, _MAX_OUTPUT_TOKENS))
-        async with httpx.AsyncClient(timeout=self._config.timeout, headers=self._headers) as client:
-            async with client.stream(
-                "POST",
-                self._url,
-                json={
-                    "model": self._config.model,
-                    "messages": [{"role": "user", "content": prompt}],
-                    "temperature": self._config.temperature,
-                    "max_tokens": min(budget, _MAX_OUTPUT_TOKENS),
-                    "stream": True,
-                },
-            ) as response:
-                response.raise_for_status()
-                async for line in response.aiter_lines():
-                    if not line.startswith("data:"):
-                        continue
-                    data = line[5:].strip()
-                    if not data or data == "[DONE]":
-                        if data == "[DONE]":
-                            break
-                        continue
-                    try:
-                        chunk = json.loads(data)
-                    except ValueError:
-                        continue
-                    choices = chunk.get("choices") or []
-                    if not choices:
-                        continue
-                    delta = choices[0].get("delta") or {}
-                    piece = delta.get("content") or ""
-                    if piece:
-                        yield piece
+        async with httpx.AsyncClient(timeout=self._config.timeout, headers=self._headers) as client, client.stream(
+            "POST",
+            self._url,
+            json={
+                "model": self._config.model,
+                "messages": [{"role": "user", "content": prompt}],
+                "temperature": self._config.temperature,
+                "max_tokens": min(budget, _MAX_OUTPUT_TOKENS),
+                "stream": True,
+            },
+        ) as response:
+            response.raise_for_status()
+            async for line in response.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                data = line[5:].strip()
+                if not data or data == "[DONE]":
+                    if data == "[DONE]":
+                        break
+                    continue
+                try:
+                    chunk = json.loads(data)
+                except ValueError:
+                    continue
+                choices = chunk.get("choices") or []
+                if not choices:
+                    continue
+                delta = choices[0].get("delta") or {}
+                piece = delta.get("content") or ""
+                if piece:
+                    yield piece
 
 
 def _completion_url(base_url: str) -> str:
@@ -240,3 +237,71 @@ def _build_llm_provider(config_json: str) -> LlmProvider:
 def get_llm_provider() -> LlmProvider:
     """Return the provider matching the current model configuration."""
     return _build_llm_provider(load_model_settings().llm.model_dump_json())
+
+
+def _parse_json_object(text: str) -> dict[str, Any] | None:
+    """Pull a JSON object out of a model reply, surviving a truncated tail.
+
+    A long extraction can hit the output limit part-way through. The old greedy
+    ``{.*}`` match then stopped at the last closing brace it could find — usually an
+    inner one — so the reply was no longer valid JSON and the caller threw the whole
+    document away, falling back to rules that extract nothing useful.
+
+    Rather than trusting one match, this walks back from the last complete element
+    and closes whatever scopes are still open, keeping the first parse that succeeds.
+    A reply cut off mid-item therefore still yields the items that were written
+    before it, instead of losing the document.
+    """
+    if not text:
+        return None
+    block = re.search(r"```(?:json)?\s*(\{.*?\})\s*```", text, re.S)
+    if block:
+        candidate = block.group(1)
+    else:
+        start = text.find("{")
+        if start < 0:
+            return None
+        candidate = text[start:]
+    try:
+        parsed = json.loads(candidate)
+    except json.JSONDecodeError:
+        parsed = None
+    if isinstance(parsed, dict):
+        return parsed
+    for index in range(len(candidate) - 1, -1, -1):
+        if candidate[index] != "}":
+            continue
+        attempt = candidate[: index + 1] + _missing_closers(candidate[: index + 1])
+        try:
+            parsed = json.loads(attempt)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(parsed, dict):
+            return parsed
+    return None
+
+
+def _missing_closers(text: str) -> str:
+    """Return the quote, brackets and braces needed to close a truncated object."""
+    stack: list[str] = []
+    in_string = False
+    escaped = False
+    for char in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char in "{[":
+            stack.append(char)
+        elif char in "}]" and stack:
+            stack.pop()
+    closers = '"' if in_string else ""
+    for opening in reversed(stack):
+        closers += "]" if opening == "[" else "}"
+    return closers

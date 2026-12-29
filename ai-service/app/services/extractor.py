@@ -292,12 +292,18 @@ class KnowledgeExtractor:
                     result = await llm.extract_json(
                         self._strict_prompt(text[:8000], vocabulary, types), max_tokens=8192
                     )
+                if not isinstance(result, dict) and material:
+                    # 整篇一次问完，输出常常超出预算被截断（解析层现在能救回一部分，但尾部
+                    # 那些就丢了）。退一步按小批问：每批输出短得多，不容易断。代价是多次
+                    # 调用，所以只在整体拿不到结果时才付。
+                    result = await self._extract_in_batches(material, vocabulary, types, scenario)
                 if isinstance(result, dict):
                     return self._merge(
                         self._normalize(result, material, vocabulary, types),
                         policy_claims,
                         policy_cards,
                         vocabulary,
+                        material,
                     )
             except Exception as exc:
                 # Extraction must remain usable offline. Log why fallback was
@@ -305,12 +311,49 @@ class KnowledgeExtractor:
                 logger.warning("LLM knowledge extraction failed; using fallback: %s", exc)
         return self._merge(self._fallback(text, material), policy_claims, policy_cards, vocabulary)
 
+    async def _extract_in_batches(
+        self,
+        material: list[dict[str, Any]],
+        vocabulary: tuple | None,
+        types: list[str] | None,
+        scenario: str,
+        size: int = 3,
+    ) -> dict[str, Any]:
+        """Ask about the material a few units at a time.
+
+        Used when one request for the whole document comes back unusable — a long
+        document makes for a long answer, and a long answer is the one that gets cut
+        off. Several short answers cost more calls but each one fits.
+        """
+        from app.services.llm_provider import get_llm_provider
+
+        merged: dict[str, Any] = {"cards": [], "claims": [], "entities": [], "relations": []}
+        llm = get_llm_provider()
+        for start in range(0, len(material), size):
+            batch = material[start : start + size]
+            if not batch:
+                continue
+            text = "\n\n".join(str(item.get("content") or "") for item in batch)
+            try:
+                result = await llm.extract_json(
+                    self._prompt(text, batch, vocabulary, types, scenario), max_tokens=8192
+                )
+            except Exception:
+                continue  # 一批失败不该丢掉其它批的结果
+            if not isinstance(result, dict):
+                continue
+            part = self._normalize(result, batch, vocabulary, types)
+            for key in merged:
+                merged[key].extend(part.get(key) or [])
+        return merged
+
     def _merge(
         self,
         structured: dict[str, Any],
         policy_claims: list[dict[str, Any]],
         policy_cards: list[dict[str, Any]],
         vocabulary: tuple | None = None,
+        sources: list | None = None,
     ) -> dict[str, Any]:
         """Combine parsed clauses with model output, parsed clauses first."""
         cards = [dict(card) for card in policy_cards]
@@ -354,6 +397,12 @@ class KnowledgeExtractor:
         relations = self._dedupe_relations(
             self._claim_relations(claims, index, vocabulary) + structured.get("relations", [])
         )
+        # 置信度在这里统一重算：规则解析、模型抽取、兜底三路来源过的是同一把尺子，
+        # 不再各写各的固定值。
+        for card in cards:
+            card["confidence"], card["confidence_breakdown"] = self._blend(card, sources or [], "card")
+        for claim in claims:
+            claim["confidence"], claim["confidence_breakdown"] = self._blend(claim, sources or [], "claim")
         return {
             "cards": cards,
             "claims": claims,
@@ -636,8 +685,25 @@ class KnowledgeExtractor:
             "数字口径要求：额度、天数、金额、比例、上限、时限等精确数值必须原样保留在 object 中，"
             "不要换算、不要概括、不要省略单位。\n"
             + SCENARIO_FOCUS.get(str(scenario or "").upper(), "")
-            + "材料：\n" + text
+            + "证据要求：仅使用材料中提供的 evidence_code 填写 evidence_ids，不得自造编码；"
+            "无法定位证据则不输出该断言。主语与宾语不得相同，元数据目录和键值表头不是事实断言。\n"
+            + "材料：\n" + cls._evidence_material(text, material)
         )
+
+    @staticmethod
+    def _evidence_material(text: str, material: list[dict[str, Any]]) -> str:
+        """Expose bounded evidence IDs alongside their text so a model can reference real anchors."""
+        if not material:
+            return text
+        blocks = []
+        used = 0
+        for unit in material:
+            if used >= 14000:
+                break
+            content = str(unit.get("content") or "")[:14000 - used]
+            blocks.append("[evidence_code=%s]\n%s" % (unit.get("evidence_code") or "UNAVAILABLE", content))
+            used += len(content)
+        return "\n\n".join(blocks)
 
     def _normalize(
         self,
@@ -878,6 +944,93 @@ class KnowledgeExtractor:
             return default
         return round(min(0.95, max(0.05, score)), 2)
 
+    # 置信度合成权重。模型自评普遍偏高且不自洽（实测 deepseek-chat 只给得出 0.9 和 0.95
+    # 两个值），单独采信等于没有区分度；证据对齐度和来源类型是客观信号，模型不给出
+    # 自评时靠它们照样能算出分数。
+    _W_ALIGNMENT = 0.45
+    _W_MODEL = 0.35
+    _W_SOURCE = 0.20
+
+    _SOURCE_SCORE = {
+        "DETERMINISTIC": 1.0,     # 服务端按规则解析出来的，原文写得明白
+        "AI_EXTRACTION": 0.75,    # 模型从表述里读出来的
+        "RULE_FALLBACK": 0.45,    # 模型不可用时的兜底，可信度最低
+    }
+
+    @staticmethod
+    def _evidence_text(item: dict[str, Any], sources: list[dict[str, Any]]) -> str:
+        """Turn the evidence ids back into source text so alignment can be measured."""
+        wanted = {str(code) for code in (item.get("evidence_ids") or []) if code}
+        matched = [
+            str(source.get("content") or "")
+            for source in sources
+            if wanted and str(source.get("evidence_code") or "") in wanted
+        ]
+        if not matched:
+            # 要么模型没填 evidence_ids（小模型常见），要么填的编号对不上切片的证据
+            # 编号。两种情况都退回整篇正文：对齐度问的是「原文里找不找得到」，拿到空
+            # 文本会把忠实于原文的抽取也算成 0。
+            return "\n".join(str(source.get("content") or "") for source in sources)
+        return "\n".join(matched)
+        return "\n".join(
+            str(source.get("content") or "")
+            for source in sources
+            if str(source.get("evidence_code") or "") in wanted
+        )
+
+    @staticmethod
+    def _alignment(parts: list[str], evidence: str) -> float:
+        """Share of the triple (or card body) that is literally present in the evidence."""
+        if not evidence:
+            return 0.0
+        filled = [part for part in parts if part]
+        if not filled:
+            return 0.0
+        # 归一化后再比：模型输出与原文常常只差一个空格或全半角标点，逐字严格比对会把
+        # 忠实于原文的抽取误判成编造。
+        haystack = re.sub(r"[\s，。；：（）()\[\]、,.;:！？!?]", "", evidence)
+        hits = sum(1 for part in filled if re.sub(r"[\s，。；：（）()\[\]、,.;:！？!?]", "", part) in haystack)
+        return hits / len(filled)
+
+    def _blend(self, item: dict[str, Any], sources: list[dict[str, Any]], kind: str) -> tuple[float, dict]:
+        """Confidence from evidence alignment, source type and the model's own estimate.
+
+        Returns the score together with its breakdown, so a later calibration pass can
+        see which signal moved it instead of guessing from the number alone.
+        """
+        evidence = self._evidence_text(item, sources)
+        if kind == "card":
+            parts = [str(item.get("title") or ""), str(item.get("summary") or "")[:120]]
+        else:
+            parts = [
+                str(item.get("subject") or ""),
+                str(item.get("predicate") or ""),
+                str(item.get("object") or ""),
+            ]
+        alignment = self._alignment(parts, evidence)
+        try:
+            model_score = float(item.get("confidence"))
+        except (TypeError, ValueError):
+            model_score = None
+        source = self._SOURCE_SCORE.get(str(item.get("derivation") or "").upper(), 0.75)
+        if model_score is None:
+            # 模型没给自评（小模型常见）：把它的权重按比例摊回客观信号，
+            # 不能让一个空缺把分数拖到 0。
+            weight = self._W_ALIGNMENT + self._W_SOURCE
+            score = (self._W_ALIGNMENT * alignment + self._W_SOURCE * source) / weight
+        else:
+            score = (
+                self._W_ALIGNMENT * alignment
+                + self._W_MODEL * model_score
+                + self._W_SOURCE * source
+            )
+        breakdown = {
+            "alignment": round(alignment, 2),
+            "model": model_score,
+            "source": source,
+        }
+        return round(min(0.95, max(0.05, score)), 2), breakdown
+
     @classmethod
     def _claim_relations(
         cls,
@@ -966,6 +1119,45 @@ class KnowledgeExtractor:
                 best[key] = relation
         return list(best.values())[:MAX_RELATIONS]
 
+    # 兜底断言只认原文里明确写出的关系模式。宁可抽不出来，也不能推断原文没有的关系——
+    # 一条编出来的断言看起来比没有断言更糟：它会带着引用出现在答案里。
+    _CLAIM_PATTERNS = (
+        (r"^([^，,。；;！？:：]{2,30}?)\s*(?:不得|不应|禁止)\s*(.{2,80})$", "要求", "NEGATIVE"),
+        (r"^([^，,。；;！？:：]{2,30}?)\s*不负责\s*(.{2,80})$", "负责", "NEGATIVE"),
+        (r"^([^，,。；;！？:：]{2,30}?)\s*负责\s*(.{2,80})$", "负责", "POSITIVE"),
+        (r"^([^，,。；;！？:：]{2,30}?)\s*适用于\s*(.{2,80})$", "适用于", "POSITIVE"),
+        (r"^([^，,。；;！？:：]{2,30}?)\s*(?:必须|应当|须|应)\s*(.{2,80})$", "要求", "POSITIVE"),
+    )
+
+    def _rule_claims(self, sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Conservative sentence patterns propose reviewable claims; they never auto-approve prose."""
+        claims: list[dict[str, Any]] = []
+        for source in sources:
+            evidence = list(source.get("evidence_ids") or [])
+            if not evidence:
+                continue
+            for sentence in re.split(r"[。；;\n]", str(source.get("content") or "")):
+                sentence = sentence.strip()
+                if not 6 <= len(sentence) <= 120 or sentence.endswith(("？", "?")):
+                    continue
+                # Conditional clauses cannot be reduced to an unconditional statement by removing a prefix.
+                if re.search(r"如果|除非|当.+时|仅在|只有|假如|并非|不得不|不一定", sentence):
+                    continue
+                for pattern, predicate, polarity in self._CLAIM_PATTERNS:
+                    matched = re.fullmatch(pattern, sentence)
+                    if not matched:
+                        continue
+                    subject, obj = (part.strip() for part in matched.groups())
+                    if subject.endswith(("不", "未", "无")) or subject == obj or obj.count("：") + obj.count(":") >= 2:
+                        continue
+                    claims.append({
+                        "subject": subject, "predicate": predicate, "object": obj, "polarity": polarity,
+                        "confidence": 0.60, "certainty": 0.60, "conditions": [], "qualifiers": {},
+                        "evidence_ids": evidence, "derivation": "RULE_FALLBACK", "provenance": "RULE_FALLBACK",
+                    })
+                    break
+        return claims
+
     def _fallback(self, text: str, material: list[dict[str, Any]]) -> dict[str, Any]:
         """Generate conservative candidates when no structured LLM is available."""
         if material:
@@ -990,7 +1182,7 @@ class KnowledgeExtractor:
         sources = [item for item in sources if has_content(item["content"])][:40]
 
         cards = []
-        claims = []
+        claims = self._rule_claims(sources)
         entities = []
         seen = set()
 
@@ -1011,28 +1203,6 @@ class KnowledgeExtractor:
                     "evidence_ids": source["evidence_ids"][:4],
                 }
             )
-            sentence = re.split(r"[。！？\n]", content)[0].strip()
-            if has_content(sentence):
-                # The object used to be ``sentence[40:160]``, a fixed offset meant to skip a
-                # repeated title. It landed mid-number instead, producing objects such as
-                # ",000；绩效工资占比: 15%" that read as corrupted and, because two fragments of
-                # the same sentence differ, were then reported as conflicting with each other.
-                # Only strip a prefix that genuinely repeats the title, never a blind slice.
-                body = sentence
-                if title and body.startswith(title):
-                    body = body[len(title) :].strip(" 　:：,，-—")
-                claims.append(
-                    {
-                        "claim_code": "CLM_" + uuid.uuid4().hex,
-                        "subject": title[:40],
-                        "predicate": self._infer_predicate(sentence, source.get("heading_path", "")),
-                        "object": (body or sentence)[:200],
-                        "conditions": [],
-                        "confidence": 0.62,
-                        "evidence_ids": source["evidence_ids"][:4],
-                        "derivation": "FALLBACK",
-                    }
-                )
             self._collect_entities(content, source.get("heading_path", ""), entities, seen)
 
         index = self._entity_index(entities)

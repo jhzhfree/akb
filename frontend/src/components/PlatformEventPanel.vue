@@ -153,7 +153,9 @@ import {
 } from '../api/external'
 import { getToken } from '../api/auth'
 import PanelState from './PanelState.vue'
+import { ElMessage } from 'element-plus'
 import { errorMessage as message } from '../utils/feedback'
+import { copyText } from '../utils/clipboard'
 
 const props = defineProps<{ bases: KnowledgeBase[]; knowledgeBaseId?: number | null }>()
 
@@ -161,7 +163,7 @@ const PAGE_SIZE = 100
 
 const types = ref<string[]>([])
 const selectedTypes = ref<string[]>([])
-const kb = ref<number | null>(props.knowledgeBaseId ?? null)
+const kb = ref<string | null>(codeOf(props.knowledgeBaseId))
 const keyword = ref('')
 const items = ref<PlatformEventItem[]>([])
 /** 实时事件先落在这里：直接插进列表会让正在阅读的历史往下跳。 */
@@ -234,7 +236,7 @@ async function loadMore() {
 }
 
 function resetFilters() {
-  kb.value = props.knowledgeBaseId ?? null
+  kb.value = codeOf(props.knowledgeBaseId)
   keyword.value = ''
   selectedTypes.value = []
   load()
@@ -350,6 +352,11 @@ function toggle(id: number) {
   open[id] = !open[id]
 }
 
+/** 对外接口收知识库编码；控制台当前选的是内部主键，发请求前换一次。 */
+function codeOf(id: number | null | undefined): string | null {
+  if (id == null) return null
+  return props.bases.find(base => base.id === id)?.baseCode ?? String(id)
+}
 function baseName(id: number | null): string {
   if (id == null) return '平台级'
   return props.bases.find(base => base.id === id)?.name || `#${id}`
@@ -368,8 +375,9 @@ function typeClass(type: string): string {
   return 'kb-state-info'
 }
 
-function copy(text: string) {
-  navigator.clipboard?.writeText(text)
+async function copy(text: string) {
+  const ok = await copyText(text)
+  if (!ok) ElMessage.warning('浏览器拒绝了剪贴板访问，请手动复制')
 }
 
 onMounted(() => {

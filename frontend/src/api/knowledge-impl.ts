@@ -23,8 +23,19 @@ export const createKnowledgeBase = (
 export const updateKnowledgeBase = (
   id:number, payload:{name:string; description?:string; visibility?:string; ownerGroupId?:number|null; scenario?:string;
     defaultQuery?:string|null},
-):Promise<ApiResponse<KnowledgeBase>> =>
-  axios.put(`/api/knowledge/bases/${id}`, payload)
+):Promise<ApiResponse<KnowledgeBase>> => axios.put(`/api/knowledge/bases/${id}`, payload)
+
+/**
+ * Knowledge ledger batch maintenance.
+ *
+ * <p>Only the keys present in the payload are written — passing {@code scope: ''} sets scope to
+ * null, which is what the "clear" button wants; passing nothing for owner/effective/expire keeps
+ * the old value. This matches the stock-take flow where one column is filled at a time.</p>
+ */
+export const updateSourceGovernance = (
+  kb:number, payload:Record<string, unknown>,
+):Promise<ApiResponse<unknown>> =>
+  axios.post(`/api/knowledge/lifecycle/${kb}/sources/governance`, payload)
 /** 读取知识库场景配置：模板目录、字段取值范围与当前生效档案。 */
 export const getKbScenario = (kb:number):Promise<ApiResponse<KbScenarioSettings>> =>
   axios.get('/api/knowledge/settings/scenario', { params:{ kb } })
@@ -42,6 +53,18 @@ export const updateKnowledgeBaseAccess = (
   axios.post(`/api/knowledge/bases/${id}/access`, { visibility, ownerGroupId })
 export const archiveKnowledgeBase = (id:number):Promise<ApiResponse<KnowledgeBase>> =>
   axios.post(`/api/knowledge/bases/${id}/archive`)
+
+/** 禁用：对外立即不可用，数据一条不动，随时可以启用回来。彻底删除的前置步骤。 */
+export const disableKnowledgeBase = (id:number):Promise<ApiResponse<KnowledgeBase>> =>
+  axios.post(`/api/knowledge/bases/${id}/disable`)
+
+/** 启用：从禁用恢复，数据一直在。 */
+export const enableKnowledgeBase = (id:number):Promise<ApiResponse<KnowledgeBase>> =>
+  axios.post(`/api/knowledge/bases/${id}/enable`)
+
+/** 彻底删除：只接受已禁用的库；confirm 须等于名称或 id。不可逆，给足超时。 */
+export const deleteKnowledgeBase = (id:number, confirm:string):Promise<ApiResponse<Record<string,unknown>>> =>
+  axios.delete(`/api/knowledge/bases/${id}`, { params:{ confirm }, timeout:LONG_TIMEOUT_MS })
 /** 清空知识库内的全部知识数据；dryRun=true 时只返回将删除的规模，供二次确认展示。 */
 export const purgeKnowledgeBase = (
   kb:number, dryRun=false, purgeIndex=true,
@@ -95,6 +118,16 @@ export const getIngestionRun = (runId:number):Promise<ApiResponse<IngestionRunDe
 /** 重跑文档：仅 FAILED / DIRTY 可重跑，旧 Chunk revision 保留为 SUPERSEDED（设计 §16.1）。 */
 export const retryDocument = (documentId:number):Promise<ApiResponse<DocumentRetryResult>> =>
   axios.post(`/api/knowledge/documents/${documentId}/retry`, {}, { timeout:LONG_TIMEOUT_MS })
+
+/**
+ * 只重跑抽取，不重新解析文件。
+ *
+ * 与 retryDocument 的区别必须让用户看得见：后者从原始文件重新解析，会生成新的 Chunk
+ * revision 和一批新的证据编码；前者复用已入库的切片与证据编码，解析结果没问题时用它，
+ * 已有引用不会变成死链。
+ */
+export const reextractDocument = (documentId:number):Promise<ApiResponse<Record<string,unknown>>> =>
+  axios.post(`/api/knowledge/documents/${documentId}/reextract`, {}, { timeout:LONG_TIMEOUT_MS })
 /** 文档 Chunk 清单与切分元数据（设计 §7.2）。 */
 export const getDocumentChunks = (
   documentId:number,
@@ -166,10 +199,12 @@ export const retryBatch = (batchCode:string):Promise<ApiResponse<Record<string,u
 
 export const queryKnowledge = (
   kb:number, query:string, permissionTags:string[]=[], answerFormat:AnswerFormat='default',
+  includeMemory=false,
 ):Promise<ApiResponse<QueryResult>> =>
   axios.post(
     '/api/knowledge/query',
-    { knowledgeBaseId:kb, query, topK:10, userId:'console-user', permissionTags, answerFormat },
+    // includeMemory 只影响答案生成，不参与召回；用户身份由服务端从登录态解析，这里传什么都不作数。
+    { knowledgeBaseId:kb, query, topK:10, userId:'console-user', permissionTags, answerFormat, includeMemory },
     { timeout:LONG_TIMEOUT_MS },
   )
 
@@ -236,8 +271,43 @@ export const getAnswerQualification = (qid:string):Promise<ApiResponse<AnswerQua
   axios.get(`/api/knowledge/answer-qualification/${encodeURIComponent(qid)}`)
 export const getAnswerQualificationSummary = (kb:number, hours=24):Promise<ApiResponse<AnswerQualificationSummary>> =>
   axios.get(`/api/knowledge/answer-qualifications/${kb}/summary?hours=${hours}`)
-export const getQueryHistory = (kb:number, limit=30):Promise<ApiResponse<QueryHistoryItem[]>> =>
-  axios.get(`/api/knowledge/traces/${kb}?limit=${limit}`)
+/** 问答历史一页：链路记录只增不减，分页要带总数，否则"下一页"永远可点、点到底才发现是空的。 */
+export interface QueryHistoryPage {
+  items: QueryHistoryItem[]
+  total: number
+  page: number
+  pageSize: number
+}
+export const getQueryHistory = (kb:number, page=1, pageSize=5):Promise<ApiResponse<QueryHistoryPage>> =>
+  axios.get(`/api/knowledge/traces/${kb}`, { params:{ page, pageSize } })
+
+export interface QueryFeedback {
+  id:number; feedbackCode:string; queryId:string; knowledgeBaseId:number; actorUserId?:number
+  rating:'HELPFUL'|'UNHELPFUL'; reasonCode?:string|null; comment?:string|null; suggestedAnswer?:string|null
+  status:'NEW'|'IN_REVIEW'|'ACTION_REQUIRED'|'RESOLVED'|'REJECTED'; reviewNote?:string|null
+  question?:string; answer?:string; traceId?:string; createdTime?:string; updatedTime?:string
+}
+export interface QueryFeedbackOperations {
+  items:QueryFeedback[]
+  summary:Record<string,number>
+}
+/** 已登录使用者对一次问答只保留一条可更新反馈，反馈不直接改写权威知识。 */
+export const submitQueryFeedback = (
+  payload: {
+    queryId: string
+    rating: 'HELPFUL' | 'UNHELPFUL'
+    reasonCode?: string
+    comment?: string
+    suggestedAnswer?: string
+    /** 问题原文：带上它，改进建议存成记忆后才能在下次相似提问时被召回。 */
+    question?: string
+  },
+): Promise<ApiResponse<QueryFeedback>> =>
+  axios.post('/api/knowledge/feedback', payload)
+export const listQueryFeedback = (kb:number, status='', limit=100):Promise<ApiResponse<QueryFeedbackOperations>> =>
+  axios.get(`/api/knowledge/feedback/ops/${kb}`, { params:{ status:status || undefined, limit } })
+export const reviewQueryFeedback = (id:number, status:QueryFeedback['status'], reviewNote:string):Promise<ApiResponse<QueryFeedback>> =>
+  axios.put(`/api/knowledge/feedback/ops/${id}/review`, { status, reviewNote })
 
 /* ---- V1.0 实体与别名词典：查看归一结果并人工纠正 ---- */
 

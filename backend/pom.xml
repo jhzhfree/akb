@@ -2,10 +2,11 @@
   <modelVersion>4.0.0</modelVersion>
   <parent><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-parent</artifactId><version>2.7.18</version><relativePath/></parent>
   <groupId>com.jh</groupId><artifactId>knowledge-os-backend</artifactId><version>1.1.0</version>
-  <properties><java.version>1.8</java.version><mybatis.version>2.3.2</mybatis.version><testcontainers.version>1.19.8</testcontainers.version></properties>
+  <properties><java.version>1.8</java.version><mybatis.version>2.3.2</mybatis.version><testcontainers.version>1.21.4</testcontainers.version></properties>
   <dependencies>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-validation</artifactId></dependency>
+    <dependency><groupId>org.springframework.security</groupId><artifactId>spring-security-oauth2-jose</artifactId></dependency>
     <dependency><groupId>org.mybatis.spring.boot</groupId><artifactId>mybatis-spring-boot-starter</artifactId><version>${mybatis.version}</version></dependency>
     <!-- Boot 2.7.18 的依赖管理只有 com.mysql:mysql-connector-j，
          旧的 mysql:mysql-connector-java 坐标未被管理，不写版本会直接构建失败 -->
@@ -23,6 +24,8 @@
     <dependency><groupId>org.testcontainers</groupId><artifactId>junit-jupiter</artifactId><version>${testcontainers.version}</version><scope>test</scope></dependency>
     <dependency><groupId>org.testcontainers</groupId><artifactId>mysql</artifactId><version>${testcontainers.version}</version><scope>test</scope></dependency>
   </dependencies>
-  <build><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><version>3.2.5</version></plugin></plugins></build>
+  <!-- contracts/ 直接挂成资源目录，不做复制：内网判定规则只有仓库里那一份（见
+       com.jh.knowledgeos.common.IntranetAddressRules），前端也读它。 -->
+  <build><resources><resource><directory>src/main/resources</directory></resource><resource><directory>../contracts</directory><includes><include>intranet-http.json</include></includes></resource></resources><plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><version>3.2.5</version></plugin></plugins></build>
   <profiles><profile><id>integration-test</id><build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-failsafe-plugin</artifactId><executions><execution><goals><goal>integration-test</goal><goal>verify</goal></goals></execution></executions></plugin></plugins></build></profile></profiles>
 </project>

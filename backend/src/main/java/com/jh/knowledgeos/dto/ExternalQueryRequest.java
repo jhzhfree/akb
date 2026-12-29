@@ -1,9 +1,9 @@
 package com.jh.knowledgeos.dto;
 
 import com.jh.knowledgeos.common.AnswerFormat;
+import com.jh.knowledgeos.common.ResponseMode;
 import javax.validation.constraints.Max;
 import javax.validation.constraints.Min;
-import javax.validation.constraints.NotBlank;
 import javax.validation.constraints.Size;
 import java.util.List;
 
@@ -12,9 +12,17 @@ import java.util.List;
  */
 public class ExternalQueryRequest {
 
-    private Long knowledgeBaseId;
+    /** 知识库编码（{@code KB_xxxx}）；仅接受 KB_ 开头的系统标识。 */
+    @javax.validation.constraints.NotBlank
+    @javax.validation.constraints.Pattern(regexp = "KB_[A-Za-z0-9]{1,125}")
+    private String knowledgeBaseId;
 
-    @NotBlank
+    /**
+     * 提问内容。留空时回退到知识库建库时配的「默认问题」——两者都没有才算参数错误。
+     *
+     * <p>以前这里是 {@code @NotBlank}：调用方必须自己想一句话，于是库里辛辛苦苦配的
+     * 默认问句对外接口永远用不上，控制台里能看到的示例句和 API 行为对不齐。</p>
+     */
     @Size(max = 4000)
     private String question;
 
@@ -36,6 +44,15 @@ public class ExternalQueryRequest {
     private String answerFormat = AnswerFormat.DEFAULT;
 
     /**
+     * 返回详略：{@code minimal} / {@code basic} / {@code full}，默认 {@code full}（当前返回）。
+     *
+     * <p>{@code minimal} 只给答案主体与数量口径；{@code basic} 补回检索结果；
+     * {@code full} 是全部字段。认不出来的取值退回 {@code full}，不会报错。
+     * 响应里的 {@code responseMode} 是实际生效的那个（{@code full} 时不额外回显）。</p>
+     */
+    private String responseMode = ResponseMode.FULL;
+
+    /**
      * 最低相关度分数（0~1）：低于该分数的候选不返回。
      *
      * <p>不传即不过滤，与以前完全一致。检索类接口靠它把"要多少条"（topK）和
@@ -54,11 +71,33 @@ public class ExternalQueryRequest {
         this.minScore = minScore;
     }
 
-    public Long getKnowledgeBaseId() {
+    /**
+     * 是否把该凭证身份下的长期记忆并入生成上下文，默认 {@code false}。
+     *
+     * <p>记忆只参与生成答案，不参与召回：它是"这个调用方以前留下过什么"，不是知识库里的
+     * 证据，拿它去检索会把召回带偏。开了之后答案的措辞与侧重会受历史记忆影响，
+     * 所以必须要了才生效——一次普通的检索不该悄悄带上历史。</p>
+     */
+    private Boolean includeMemory = Boolean.FALSE;
+
+    public Boolean getIncludeMemory() {
+        return includeMemory;
+    }
+
+    public void setIncludeMemory(Boolean includeMemory) {
+        this.includeMemory = includeMemory;
+    }
+
+    @com.fasterxml.jackson.annotation.JsonSetter("knowledgeBaseCode")
+    public void rejectRemovedSelector(Object ignored) {
+        throw new IllegalArgumentException("请仅使用 knowledgeBaseId（KB_ 开头）");
+    }
+
+    public String getKnowledgeBaseId() {
         return knowledgeBaseId;
     }
 
-    public void setKnowledgeBaseId(Long knowledgeBaseId) {
+    public void setKnowledgeBaseId(String knowledgeBaseId) {
         this.knowledgeBaseId = knowledgeBaseId;
     }
 
@@ -92,5 +131,13 @@ public class ExternalQueryRequest {
 
     public void setAnswerFormat(String answerFormat) {
         this.answerFormat = answerFormat;
+    }
+
+    public String getResponseMode() {
+        return responseMode;
+    }
+
+    public void setResponseMode(String responseMode) {
+        this.responseMode = responseMode;
     }
 }

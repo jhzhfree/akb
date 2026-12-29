@@ -24,6 +24,10 @@
       <div class="mb-4 grid gap-3 md:grid-cols-4">
         <div class="kb-metric"><span>调用方</span><b class="truncate text-sm">{{ detail.caller || detail.client || '—' }}</b></div>
         <div class="kb-metric"><span>凭证 Key</span><b class="truncate text-sm">{{ detail.client || '—' }}</b></div>
+        <div class="kb-metric">
+          <span>调用方 IP</span>
+          <b class="truncate text-sm" :title="detail.callerIp||''">{{ detail.callerIp || '—' }}</b>
+        </div>
         <div class="kb-metric"><span>协议 / 通道</span><b class="text-sm">{{ detail.protocol || '—' }}</b></div>
         <div class="kb-metric"><span>调用方法</span><b class="truncate text-sm" :title="detail.method||''">{{ detail.method || '—' }}</b></div>
       </div>
@@ -71,6 +75,7 @@
 import { computed } from 'vue'
 import { ElMessage } from 'element-plus'
 import type { IntegrationCallDetail } from '../types'
+import { copyText } from '../utils/clipboard'
 
 const props = defineProps<{ visible:boolean; detail:IntegrationCallDetail|null; loading:boolean }>()
 defineEmits<{ close:[] }>()
@@ -100,11 +105,8 @@ const allProps = computed(() => JSON.stringify(props.detail, null, 2))
 
 async function copy(value?:string|null) {
   if (!value) return
-  try {
-    await navigator.clipboard.writeText(pretty(value))
-    ElMessage.success('已复制')
-  } catch {
-    ElMessage.warning('浏览器拒绝了剪贴板访问，请手动选择复制')
-  }
+  const ok = await copyText(pretty(value))
+  if (ok) ElMessage.success('已复制')
+  else ElMessage.warning('浏览器拒绝了剪贴板访问，请手动选择复制')
 }
 </script>

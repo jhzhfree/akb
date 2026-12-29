@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>企业级智能知识库平台 产品规格说明书 PRD V2.2</title>
+<style>
+:root{--primary:#5b5cff;--primary2:#4748e0;--cyan:#0b8ea8;--green:#0c8c72;--orange:#d97706;--purple:#6d4bc3;--text:#1f2937;--muted:#64748b;--line:#dcdcff;--bg:#f5f8fc}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.75 "Microsoft YaHei","PingFang SC",Arial,sans-serif}
+.page{max-width:1220px;margin:auto;background:#fff;min-height:100vh;box-shadow:0 8px 30px #5b5cff14}
+.hero{padding:58px 72px 44px;background:linear-gradient(135deg,#f0f0ff,#fbfdff 58%,#eefaf8);border-bottom:1px solid var(--line)}
+.hero h1{margin:0;color:#26266e;font-size:36px}.hero .sub{margin-top:10px;color:var(--muted);font-size:18px}.meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:26px}
+.badge{padding:5px 11px;border:1px solid #cbcafe;border-radius:999px;background:#fff;color:#4748e0;font-size:13px}
+main{padding:42px 70px 80px}h2{margin-top:52px;padding-bottom:9px;border-bottom:2px solid #dcdcff;color:#3a3ab3;font-size:28px}h3{margin-top:30px;color:#4748e0;font-size:20px}h4{color:#3a3ab3;font-size:16px;margin-bottom:6px}
+.toc{background:#f8f8ff;border:1px solid #dcdcff;border-radius:14px;padding:22px 28px}.toc ol{columns:2}.toc a{color:#4748e0;text-decoration:none}
+.lead{font-size:17px;color:#40566b}.note{border-left:4px solid var(--primary2);background:#eef8ff;padding:14px 17px;border-radius:7px;margin:16px 0}.ok{border-left-color:var(--green);background:#eefaf6}.warn{border-left-color:var(--orange);background:#fff8e8}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.card{border:1px solid var(--line);border-radius:12px;padding:17px 19px;background:#fff}.card strong{color:#3a3ab3}
+.menu-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0}.menu{border:1px solid #dcdcff;border-radius:12px;padding:15px;background:#f8f8ff;text-align:center}.menu b{display:block;color:#3a3ab3;font-size:16px;margin-bottom:6px}.menu small{color:#64748b}
+.flow{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:18px 20px;white-space:pre-wrap;font:13px/1.65 Consolas,"Microsoft YaHei",monospace;overflow:auto}
+table{width:100%;border-collapse:collapse;margin:15px 0 25px;font-size:13.5px}th,td{border:1px solid #dce5ee;padding:9px 10px;vertical-align:top}th{background:#f0f0ff;color:#3a3ab3;text-align:left}
+.arch{width:100%;border:1px solid var(--line);border-radius:12px;box-shadow:0 4px 14px #5b5cff14}.cap{text-align:center;color:#6b7f92;font-size:13px}
+.pill{display:inline-block;padding:2px 7px;border-radius:999px;background:#edf7f5;color:#176e66;font-size:12px;margin:2px}
+footer{padding:28px;text-align:center;border-top:1px solid var(--line);color:#7a8b9b;font-size:12px}
+@media(max-width:900px){main,.hero{padding-left:24px;padding-right:24px}.toc ol{columns:1}.grid,.menu-grid{grid-template-columns:1fr}}
+@media print{body{background:#fff}.page{max-width:none;box-shadow:none}}
+</style></head>
+<body><div class="page">
+<section class="hero">
+<h1>企业级智能知识库平台 产品规格说明书</h1>
+<div class="sub">以“知识资产”为中心的 AI 原生企业知识平台 · 五大一级菜单·知识生成与图谱检索版</div>
+<div class="meta"><span class="badge">PRD V2.2</span><span class="badge">2026-09</span><span class="badge">参考 Google Cloud Agent Search 的简洁资源组织思路</span><span class="badge">角色菜单驱动</span><span class="badge">面向：产品 / 设计 / 研发 / 测试 / 实施</span></div>
+</section>
+<main>
+<div class="toc"><strong>目录</strong><ol>
+<li><a href="#p1">产品定位与设计目标</a></li><li><a href="#p2">产品布局重构原则</a></li>
+<li><a href="#p3">总体信息架构</a></li><li><a href="#p4">知识概览</a></li>
+<li><a href="#p5">知识生成</a></li><li><a href="#p6">知识检索</a></li>
+<li><a href="#p7">接口服务</a></li><li><a href="#p8">系统配置</a></li>
+<li><a href="#p9">核心知识模型</a></li><li><a href="#p10">知识全生命周期</a></li>
+<li><a href="#p11">角色与权限</a></li><li><a href="#p12">关键业务流程</a></li>
+<li><a href="#p13">MVP 与版本规划</a></li><li><a href="#p14">产品指标与验收</a></li>
+</ol></div>
+
+<section id="p1"><h2>1. 产品定位与设计目标</h2>
+<p class="lead">企业级智能知识库平台定位为 <b>AI 原生企业知识平台（AI-Native Enterprise Knowledge Platform）</b>。产品不以“文件管理”或“RAG 参数管理”为用户的第一认知，而以“企业拥有什么知识、知识从哪里来、是否可信、如何被检索和使用”为核心。</p>
+<div class="grid">
+<div class="card"><strong>知识资产化</strong><p>将来源、文档、Chunk、实体、关系、断言、证据、知识卡片、图谱与派生知识组织为可管理的企业知识资产。</p></div>
+<div class="card"><strong>知识可信化</strong><p>通过来源、Evidence、版本、置信度、冲突、裁决、权限和审计保证知识可追溯、可判断、可治理。</p></div>
+<div class="card"><strong>知识可检索</strong><p>统一提供关键词、语义、结构化与图关系检索，并支持引用、Trace 与检索质量评测。</p></div>
+<div class="card"><strong>知识服务化</strong><p>知识既供人使用，也通过 API、MCP、SSE 等标准能力提供给业务系统、AI 应用与 Agent。</p></div>
+</div>
+<div class="note ok"><b>本次 V2.0 的核心变化：</b>从原来的“工作台 / 知识空间 / 知识生产 / 知识管理 / 知识治理 / 检索中心 / 图谱 / 应用 / 评测 / 系统管理”等多一级入口，收敛为 <b>知识概览（工作台）、知识生成、知识检索、接口服务、系统配置</b> 五个一级菜单。复杂能力进入二级页面、Tab、Drawer 和对象详情页。</div>
+<div class="note ok"><b>本次修订（对齐当前实现）：</b>
+① “知识集成”更名为 <b>接口服务</b>：对外交付的是 API / MCP / SSE 接口能力，而不是内部的数据集成；
+② 菜单可见性改为 <b>角色菜单驱动</b>：模块内 Tab 由后端 <code>t_role_menu</code> 配置与登录人权限共同裁剪，<b>取消原先可在顶栏手动切换的「用户视图 / 管理视图」</b>，同一套 IA 对不同角色呈现不同密度；
+③ 顶栏精简为 <b>品牌 / 知识库 / 全局搜索 / 主题 / 用户</b>（已移除视图切换控件），任务与服务状态不再占用顶栏，任务回到“知识生成 · 生成配置”查看；
+④ 版本与授权信息统一显示在主内容底部页脚，侧栏底部不再单独显示版本号。</div>
+</section>
+
+<section id="p2"><h2>2. 产品布局重构原则</h2>
+<p>本次布局参考 Google Cloud Agent Search 的产品思路：以 Data Store / Data Source、Document、Search App 等核心资源组织能力，创建过程围绕“选择来源 → 创建数据存储 → 连接应用 → 搜索/预览”展开。我们的平台保留这一“资源少、入口清晰、任务导向”的优点，但增加企业知识生产与可信治理能力。</p>
+<table><thead><tr><th>原则</th><th>产品设计</th></tr></thead><tbody>
+<tr><td>一级菜单少而稳定</td><td>固定五大一级入口，不把 Chunk、断言、图谱、评测等专业对象全部暴露为一级菜单。</td></tr>
+<tr><td>知识仪表盘回答“我能用哪些知识库”</td><td>列出当前账号有权限看到的全部知识库；知识库工作台聚合来源、文档、卡片、断言、实体/关系、生命周期和治理状态。</td></tr>
+<tr><td>创建过程任务化</td><td>所有“让新知识进入系统”的动作归入知识生成，包括文档导入、连接器、裁决与衍生。</td></tr>
+<tr><td>检索能力集中</td><td>搜索、Retrieval Test、策略、Trace、Benchmark 统一放入知识检索。</td></tr>
+<tr><td>消费与开放统一</td><td>问答/搜索应用以及 API、MCP、SSE 统一归入接口服务。</td></tr>
+<tr><td>技术参数后置</td><td>模型、索引、用户、权限、字典、任务等进入系统配置；普通知识用户不需要理解底层技术。</td></tr>
+<tr><td>按角色裁剪入口</td><td>同一套 IA，模块内 Tab 按<b>角色 + 角色菜单配置</b>裁剪：管理员含生产流水线与运维/测评入口，其余角色只保留“用知识”的入口。差异在登录时计算完成，没有手动视图切换。</td></tr>
+</tbody></table>
+</section>
+
+<section id="p3"><h2>3. 总体信息架构</h2>
+<div class="menu-grid">
+<div class="menu"><b>知识概览</b><small>看全局<br>看资产<br>看健康度</small></div>
+<div class="menu"><b>知识生成</b><small>导入<br>连接<br>生产与治理</small></div>
+<div class="menu"><b>知识检索</b><small>搜索<br>测试<br>图谱</small></div>
+<div class="menu"><b>接口服务</b><small>API<br>MCP<br>SSE</small></div>
+<div class="menu"><b>系统配置</b><small>模型<br>用户<br>平台参数</small></div>
+</div>
+<div class="flow">企业级智能知识库                  （未标「管理员」的 Tab 按各自权限码开放）
+├─ 01 知识概览
+│  ├─ 知识仪表盘                   全部角色 workbench:view（登录后默认进入）
+│  ├─ 知识库工作台                 全部角色 workbench:view
+│  ├─ 知识资产                     全部角色 workbench:asset
+│  ├─ 知识版本                     全部角色 workbench:view
+│  └─ 知识质量                     全部角色 workbench:view
+│
+├─ 02 知识生成
+│  ├─ 生成概览                     管理员
+│  ├─ 生成配置                     全部角色 generate:import
+│  ├─ 文档导入                     全部角色 generate:import
+│  ├─ 连接器                       管理员
+│  ├─ 外部知识                     管理员
+│  ├─ 知识台账                     管理员
+│  ├─ 知识裁决                     全部角色 generate:judge
+│  └─ 知识衍生                     全部角色 generate:derive
+│
+├─ 03 知识检索
+│  ├─ 智能检索                     全部角色 search:query
+│  ├─ 检索测试                     全部角色 search:test
+│  ├─ 检索策略                     全部角色 search:policy
+│  ├─ 检索链路追踪                 管理员
+│  ├─ 知识图谱                     全部角色 search:graph
+│  ├─ 回答反馈                     管理员
+│  └─ 检索评测                     管理员
+│
+├─ 04 接口服务
+│  ├─ 接口概览                     管理员
+│  ├─ 服务                         全部角色 integration:view
+│  ├─ API                          管理员
+│  ├─ MCP                          管理员
+│  ├─ SSE                          管理员
+│  ├─ 事件总线                     管理员
+│  ├─ 凭证                         管理员
+│  ├─ 主体                         管理员
+│  ├─ 嵌入组件                     管理员
+│  └─ 调用日志                     管理员
+│
+└─ 05 系统配置（侧栏底部工具区入口，不占业务导航）
+   ├─ 配置总览
+   ├─ 模型配置
+   ├─ 用户与组织                   管理员
+   ├─ 角色与权限
+   ├─ 知识 Schema
+   ├─ 存储与索引
+   ├─ 任务与告警
+   ├─ 审计日志
+   ├─ 知识空间
+   ├─ 系统初始化                   管理员
+   └─ 角色菜单</div>
+
+<div class="note ok"><b>左侧导航（对齐当前实现）：</b>业务入口按业务域分组展示——<b>工作台：知识概览</b>；<b>知识库：知识生成、知识检索</b>；<b>系统集成：接口服务</b>。系统配置属于低频平台配置，不进业务分组，收在侧栏底部工具区的齿轮入口（与用户区同一行）。原二十余个功能入口全部进入对应主页面，以 Tab、卡片、快捷操作、Drawer 和对象详情承载；其中“知识图谱”归入“知识检索”，“知识集成”更名为“接口服务”。</div>
+<div class="note"><b>知识库（Knowledge Base）不再作为一级菜单。</b>它作为全局作用域存在于顶部知识库选择器中。切换知识库后，五个一级菜单均自动作用于当前知识库；平台管理员可切换“全部知识库”。</div>
+<div class="note ok"><b>3.x 菜单可见性：角色菜单驱动</b>（原「用户视图 / 管理视图」手动切换<b>已废弃</b>）：能看到哪些入口由<b>登录人角色 + 后端角色菜单配置</b>决定，而不是用户在顶栏选一个视图。一级菜单对所有人保持一致，差异只体现在模块内 Tab。
+<div style="margin-top:8px"><b>裁剪优先级</b>（前端 <code>visibleLeaves</code> 的实际口径）：后端下发的可见菜单（<code>t_role_menu</code>）为权威来源；未下发时才回落到内置的「管理员专属标记 + 权限码」规则。</div>
+<div><b>管理员</b>（<code>ADMIN</code> / <code>KNOWLEDGE_ADMIN</code>）：渲染模块内完整 Tab，即 IA 树中标注「管理员」的全部入口。</div>
+<div><b>其余角色</b>：只渲染未标记管理员专属、且自身具备对应权限码的 Tab。例如知识生成只剩 <b>文档导入 / 知识裁决 / 知识衍生</b>，接口服务只剩 <b>服务</b>。</div>
+<div><b>菜单即权限面</b>：一个入口被勾选就同时获得它所需的权限码，所以无权入口在界面上直接置灰并给出原因提示，点击不发请求——不存在“看得见但点了才报 403”的入口。</div></div>
+<div class="note"><b>与原 V2.1 的差异：</b>顶栏不再有“用户视图 / 管理视图”分段控件，也不再有“视图选择写入本地存储、刷新后保持”的行为。若需核对普通成员看到什么，应<b>切换到对应角色账号</b>，或在「系统配置 · 角色菜单」调整该角色的可见入口。</div>
+<div class="note"><b>3.z 登录页（对齐当前实现）：</b>登录是全站唯一的无框架页，采用左右分栏：左侧品牌区（主标题“让知识随时被 AI 调用” + 副标题 + 三条价值点），右侧表单区（用户名 / 邮箱、密码、记住账号、忘记密码、登录按钮）。<b>不提供任何第三方登录方式</b>：企业微信与 SSO 入口已移除，登录只用账号密码；<b>不存在独立的“管理员登录入口”，也没有页脚视图切换</b>——登录就是登录，进入后能看到什么由角色与角色菜单配置决定。登录后默认进入“知识概览 · 知识仪表盘”。</div>
+<div class="note"><b>3.y 顶栏与底部（本次调整）：</b>顶栏从左到右为 <b>品牌（智能知识平台 · Knowledge OS）→ 知识库切换 → 全局搜索 → 主题切换 → 用户（头像 / 姓名 / 退出）</b>，<b>已移除视图切换控件</b>；任务入口与服务连接状态不再占用顶栏，异步任务可在“知识生成 · 生成配置”与“系统配置 · 任务与告警”内查看与跟踪。版本与授权信息统一显示在主内容底部页脚（产品版本 + 运行环境 / 服务版本 + “企业自部署 · 版本与授权由部署镜像管理” + 版本信息入口），侧栏底部不再单独显示版本号。</div>
+</section>
+
+<section id="p4"><h2>4. 一级菜单一：知识概览</h2>
+<p class="lead">知识概览是产品默认落地页，目标不是展示系统功能，而是在一个页面回答：<b>“当前企业知识资产有多少？从哪里来？处于什么生命周期？是否可信？哪里需要处理？”</b></p>
+<h3>4.1 页面 Tab 构成</h3>
+<table><thead><tr><th>Tab</th><th>回答什么</th><th>主要内容</th></tr></thead><tbody>
+<tr><td>知识仪表盘</td><td>我能用哪些知识库</td><td><b>当前账号有权限看到的全部知识库</b>卡片与快捷进入（最近用过的排前面）；登录后默认落点。此页是跨库视角，顶部不显示“当前空间”栏</td></tr>
+<tr><td>知识库工作台</td><td>知识现在怎么样</td><td>KPI、增长趋势、生命周期、治理健康度、知识资产、治理待办、快速操作</td></tr>
+<tr><td>知识资产</td><td>有哪些知识对象</td><td>按来源 / 文档 / 卡片 / 断言 / 实体 / 关系浏览，状态统一用状态胶囊；来源与文档可「预览」原文，实体与关系可带着查询条件进入图谱检索</td></tr>
+<tr><td>知识版本</td><td>改了什么</td><td>同一知识对象的版本对比：变更字段、Evidence、裁决与生效状态</td></tr>
+<tr><td>知识质量</td><td>找得到、答得准吗</td><td>Hit@5、Citation Accuracy、P95 延迟、低置信断言占比</td></tr>
+</tbody></table>
+<h3>4.2 页面布局</h3>
+<div class="flow">┌ 顶部：当前知识空间 / 时间范围 / 全局搜索 / 创建知识 ┐
+├ KPI：来源 | 文档 | 卡片 | 断言 | 实体 | 关系 ┤
+├ 知识生命周期：接入 → 解析 → 抽取 → 派生 → 裁决 → 发布 → 使用 ┤
+├ 左：知识资产分布        ┃ 右：知识治理状态 ┤
+├ 最近更新 / 热门知识     ┃ 待处理任务 / 冲突 / 过期 ┤
+└ 快速入口：来源 文档 卡片 断言 实体 裁决 衍生 检索 ┘</div>
+<h3>4.3 核心指标</h3>
+<table><thead><tr><th>区域</th><th>指标/内容</th><th>点击行为</th></tr></thead><tbody>
+<tr><td>知识来源</td><td>来源总数、正常/异常、最近同步</td><td>进入来源抽屉或连接器详情</td></tr>
+<tr><td>文档</td><td>总数、READY、处理中、失败、过期</td><td>进入文档列表并自动带状态过滤</td></tr>
+<tr><td>知识卡片</td><td>有效、待审核、过期、低置信</td><td>进入卡片资产视图</td></tr>
+<tr><td>知识断言</td><td>Approved、Pending、Conflicted、Expired</td><td>进入断言资产视图/裁决</td></tr>
+<tr><td>治理状态</td><td>待审核、冲突、无证据、低置信、失效派生</td><td>进入对应治理任务</td></tr>
+</tbody></table>
+<h3>4.4 生命周期视图</h3>
+<p>以漏斗/流水线展示当前知识资产处于哪个阶段。用户点击阶段即可进入对应对象集合。生命周期统一定义为：</p>
+<div class="flow">Source → Document → Parse/Clean → Chunk → Extract
+→ Assertion / Entity / Relation
+→ Derive
+→ Adjudicate
+→ Knowledge Card / Graph
+→ Index / Publish
+→ Retrieve / Apply
+→ Evaluate / Feedback
+→ Update / Expire</div>
+<h3>4.5 快速入口</h3>
+<p>知识库工作台提供 <span class="pill">导入文档</span><span class="pill">新增连接器</span><span class="pill">待裁决</span><span class="pill">知识衍生</span><span class="pill">智能检索</span><span class="pill">检索测试</span>。专业对象不再占用左侧一级导航。</p>
+</section>
+
+<section id="p5"><h2>5. 一级菜单二：知识生成</h2>
+<p class="lead">“知识生成”覆盖一切让新知识进入平台、变成可信知识资产的过程。用户不需要理解后台的 Parser、Embedding 或 Index 服务，只需要选择来源、确认处理结果并完成治理。</p>
+<div class="note ok"><b>菜单裁剪：</b><b>生成概览 / 连接器 / 外部知识 / 知识台账</b>标记管理员专属，只对 <code>ADMIN</code> / <code>KNOWLEDGE_ADMIN</code> 渲染；<b>生成配置</b>不按角色裁剪，只要求 <code>generate:import</code>，与「文档导入」同级。<b>文档导入 / 知识裁决 / 知识衍生</b>对持有对应权限码的角色开放，其中「文档导入」是精简视图下的默认落点。</div>
+<h3>5.1 生成概览</h3>
+<div class="grid">
+<div class="card"><strong>文档导入</strong><p>拖拽上传、本地文件、URL、手工文本；支持批量导入与导入历史。</p></div>
+<div class="card"><strong>连接器</strong><p>数据库、API、对象存储、企业协作平台等持续同步型来源。</p></div>
+<div class="card"><strong>知识裁决</strong><p>处理冲突、低置信、版本不一致、证据不足等待治理知识。</p></div>
+<div class="card"><strong>知识衍生</strong><p>基于可信断言、关系、规则和计算生成新的候选知识。</p></div>
+</div>
+<h3>5.2 生成配置</h3>
+<p>决定本知识库的文档<b>如何切分、抽取哪些知识对象</b>：切片策略、抽取对象与场景模板等。保存后对新接入的文档立即生效；已入库的文档需要执行“重新生成知识”才会按新配置重切与重抽。可选值与取值范围取自后端场景 schema，页面不维护第二份定义。页面标注当前是“跟随模板”还是“已自定义”，可随时恢复模板默认值。</p>
+<h3>5.3 文档导入</h3>
+<div class="flow">Step 1 选择知识空间
+→ Step 2 选择文件 / URL / 文本
+→ Step 3 设置解析策略（默认推荐，可展开高级设置）
+→ Step 4 上传并解析
+→ Step 5 查看解析结果 / Chunk
+→ Step 6 自动抽取知识
+→ Step 7 审核候选知识
+→ Step 8 发布</div>
+<p>导入页默认只展示业务友好的配置：知识类型、标签、权限、处理模式。OCR、Chunk Strategy、Embedding 等进入“高级设置”。</p>
+<h3>5.4 连接器</h3>
+<table><thead><tr><th>类别</th><th>MVP/P1</th><th>主要配置</th></tr></thead><tbody>
+<tr><td>文件/对象存储</td><td>P0/P1</td><td>目录、格式、同步方式、权限继承</td></tr>
+<tr><td>Web/URL</td><td>P0</td><td>URL、抓取范围、更新策略</td></tr>
+<tr><td>数据库</td><td>P1</td><td>连接、Schema/Table、主键、增量字段</td></tr>
+<tr><td>API</td><td>P1</td><td>Endpoint、认证、分页、字段映射</td></tr>
+<tr><td>SaaS/协作平台</td><td>P1/P2</td><td>授权、范围、同步周期、ACL 映射</td></tr>
+</tbody></table>
+<h3>5.5 外部知识</h3>
+<p>按外部系统的类型与属性浏览连接器同步下来的条目（文档、工单、记录等），用于核对“同步进来了什么、哪些还没进知识生产”。该入口是连接器的伴生视图，属于生产流水线运维范围，标记<b>管理员专属</b>。</p>
+<table><thead><tr><th>列</th><th>说明</th></tr></thead><tbody>
+<tr><td>条目</td><td>外部系统中的原始条目名称</td></tr>
+<tr><td>来源系统</td><td>Confluence / Jira / 数据库 / API 等连接器实例</td></tr>
+<tr><td>类型</td><td>文档 / 工单 / 记录等</td></tr>
+<tr><td>同步时间</td><td>最近一次同步时间</td></tr>
+<tr><td>状态</td><td>已同步 / 待确认 / 失败</td></tr>
+</tbody></table>
+<h3>5.6 知识台账</h3>
+<p>把每条知识来源挂上“台账身份证”——<b>责任人、有效期与适用范围</b>，回答“谁负责、什么时候过期、能用在哪些场景”。过期与临期在台账中集中提示，避免失效知识继续被检索与引用。</p>
+<h3>5.7 知识裁决</h3>
+<p>裁决不是单独的后台管理模块，而是“知识生成完成前的可信化环节”。页面采用冲突列表 + Assertion 对比 + Evidence 原文 + 系统建议 + 人工决策。</p>
+<h3>5.8 知识衍生</h3>
+<p>衍生页分为“衍生规则”“候选衍生知识”“衍生记录”。系统必须区分原文直接知识与派生知识；派生项保存 derivedFrom、方法、规则/算法版本、证据链、置信度和状态。</p>
+</section>
+
+<section id="p6"><h2>6. 一级菜单三：知识检索</h2>
+<p class="lead">知识检索同时服务普通知识查找与知识工程调优。默认是简洁搜索体验，高级能力通过 Tab/高级模式展开。</p>
+<h3>6.1 页面结构</h3>
+<div class="flow">知识检索
+├─ 智能检索            默认入口：自然语言 / 关键词        search:query
+├─ 检索测试            对召回结果与 Score 进行调试        search:test
+├─ 检索策略            Retrieval Profile                 search:policy
+├─ 检索链路追踪        查看一次查询完整链路               管理员
+├─ 知识图谱            实体关系探索、路径分析、图谱检索    search:graph
+├─ 回答反馈            真实问答中的问题与修正建议         管理员
+└─ 检索评测            批量评测与回归                     管理员</div>
+<div class="note"><b>菜单去重：</b>智能检索页面内部不再重复一排“检索测试 / 检索策略 / 检索链路追踪 / 检索评测”的菜单，检索模块的所有入口统一由页面顶部的模块 Tab 承载；一次问答的链路详情通过结果卡片上的“查看完整链路”进入 Trace 抽屉。</div>
+<h3>6.2 智能检索</h3>
+<p>搜索结果不只返回 Chunk，而优先展示“知识卡片 / 断言 / 文档 / 实体”等知识对象；结果卡片展示来源、Evidence、版本、状态与相关知识。支持按来源、知识类型、标签、时间、状态过滤。</p>
+<h3>6.3 检索测试</h3>
+<table><thead><tr><th>区域</th><th>能力</th></tr></thead><tbody>
+<tr><td>Query</td><td>输入问题、选择知识范围与 Retrieval Profile</td></tr>
+<tr><td>Recall</td><td>BM25 / Vector / Metadata / Graph 等候选</td></tr>
+<tr><td>Fusion</td><td>RRF/Weighted RRF 排名变化</td></tr>
+<tr><td>Rerank</td><td>重排前后排名、Score Breakdown</td></tr>
+<tr><td>Evidence</td><td>来源、页码、原文与知识对象</td></tr>
+<tr><td>Trace</td><td>耗时、过滤、模型/索引版本、Why Hit / Why Miss</td></tr>
+</tbody></table>
+<h3>6.4 检索策略</h3>
+<p>将复杂参数封装为可复用 Retrieval Profile，例如“通用知识检索”“制度精确检索”“产品技术检索”“图谱影响分析”。普通用户只选择策略名称，知识工程师才能编辑高级参数。</p>
+
+<h3>6.5 知识图谱</h3>
+<p>知识图谱不再作为独立一级菜单，也不作为知识概览的主要功能入口，而是归入“知识检索”，作为一种面向关系、路径与上下文的高级检索方式。用户可从搜索结果中的实体、断言或关系进入图谱，也可直接切换到“知识图谱”Tab。</p>
+<table><thead><tr><th>能力</th><th>产品说明</th></tr></thead><tbody>
+<tr><td>实体搜索</td><td>按实体名称、类型、属性定位中心实体。</td></tr>
+<tr><td>关系探索</td><td>以中心实体展开 1~N 跳关系，查看实体、关系、断言与 Evidence。</td></tr>
+<tr><td>路径分析</td><td>分析两个实体之间的关联路径，用于影响分析、依赖分析与问题定位。</td></tr>
+<tr><td>图谱检索</td><td>Graph Recall 作为多路召回的一部分，与 BM25、Vector、Metadata 等共同参与融合和重排。</td></tr>
+<tr><td>证据回溯</td><td>图节点和关系可回到 Assertion、Evidence、Document，保证图谱结果可解释、可追溯。</td></tr>
+</tbody></table>
+<h3>6.6 检索链路追踪</h3>
+<p>按 traceId 反查一次问答的完整链路：查询理解、多路召回、融合排序、重排、上下文装配与生成，以及各阶段耗时、模型与索引版本、Why Hit / Why Miss。链路列表支持分页浏览，并落库<b>调用方 IP</b>（按 <code>X-Forwarded-For</code>、<code>X-Real-IP</code> 等代理头解析），便于把某次异常调用定位到具体来源；从智能检索结果卡片上的“查看完整链路”可直接进入对应链路。</p>
+<h3>6.7 回答反馈</h3>
+<p>收集真实问答中暴露的问题与修正建议（答错、引用不准、缺失知识等），<b>经人工确认后</b>再进入知识治理流程——不直接改写知识，避免把未核实的反馈写进知识库。反馈与对应 trace 关联，可回溯到当时的检索与生成过程。</p>
+<h3>6.8 检索评测</h3>
+<p>用固定评测集做批量评测与回归：对比不同 Retrieval Profile、索引版本与模型配置下的 Hit@K、Citation Accuracy、P95 延迟等指标，改动上线前先在评测集上验证没有回退。</p>
+</section>
+
+<section id="p7"><h2>7. 一级菜单四：接口服务</h2>
+<p class="lead">接口服务（原“知识集成”）负责把已经生产和治理好的知识，以标准协议和服务接口开放给业务系统、AI 应用与 Agent。对外交付的是 <b>API / MCP / SSE 接口能力</b>，而不是内部的数据集成。</p>
+<div class="note ok"><b>菜单裁剪：</b>接口服务共 10 个 Tab，其中只有 <b>服务</b> 对持有 <code>integration:view</code> 的全部角色开放；<b>接口概览 / API / MCP / SSE / 事件总线 / 凭证 / 主体 / 嵌入组件 / 调用日志</b> 均标记管理员专属。<b>主体</b>与<b>凭证</b>并列但不等同：知识库授权、记忆身份、外部身份绑定都挂在主体上，凭证只是主体的一种凭据（轮换凭证不改变主体上的任何配置），因此单独成页。</div>
+<h3>7.1 服务</h3>
+<p>服务是接口服务的主体对象，也是非管理员角色在接口服务里唯一可见的 Tab：一个服务绑定知识库范围、Retrieval Profile、协议（REST / MCP / SSE）、凭证与限流策略，对外暴露 Search / Retrieve / Answer / Knowledge Object 四类能力。服务页展示服务卡片（名称、能力类型、协议、状态）与接入说明；创建与配置服务在管理员专属的“接口概览 → 创建服务”完成。</p>
+<h3>7.2 接口概览</h3>
+<p>展示已创建的集成服务、调用量、成功率、P95 延迟、Token/模型消耗、最近错误。支持创建“集成服务”，每个集成服务绑定知识空间、Retrieval Profile、权限策略和访问凭证。</p>
+<h3>7.3 API</h3>
+<table><thead><tr><th>能力</th><th>用途</th></tr></thead><tbody>
+<tr><td>Search API</td><td>返回排序后的知识对象</td></tr>
+<tr><td>Retrieve API</td><td>返回供外部 LLM/Agent 使用的 Evidence Context</td></tr>
+<tr><td>Answer API</td><td>平台完成检索、上下文装配、生成与 Citation</td></tr>
+<tr><td>Knowledge API</td><td>读取 Card、Assertion、Entity、Evidence、Lineage</td></tr>
+</tbody></table>
+<h3>7.4 MCP</h3>
+<p>将搜索、检索、知识对象读取等能力作为 MCP Tools/Resources 暴露，使 AI Agent 可以按权限使用企业知识。MCP 调用与 Web UI 使用同一 ACL、Retrieval Profile 与 Trace。</p>
+<h3>7.5 SSE</h3>
+<p>SSE 用于 Answer/Agent 类长耗时调用的流式输出。事件至少包含 start、retrieval、citation、delta、complete、error；前端可逐步展示“正在检索 → 已找到证据 → 正在生成 → 完成”。</p>
+<h3>7.6 凭证与调用日志</h3>
+<p>凭证管理 AppKey/Token、允许来源、限流、过期时间和权限范围。调用日志支持 traceId 反查 Query、检索结果、引用、耗时和错误。</p>
+<div class="note ok"><b>调用日志（对齐当前实现）：</b>日志列表除时间、服务、协议、状态码、延迟与 Trace 外，直接展示<b>明文的传入参数与返回数据</b>（如 <code>{"query":"…"}</code>、<code>{"results":5,"evidence":3}</code>），便于调用方自查接入问题；敏感字段按系统配置的脱敏规则处理。REST / MCP / SSE 三种协议的调用统一落库，并记录<b>调用方 IP</b>（按 <code>X-Forwarded-For</code>、<code>X-Real-IP</code> 等代理头解析），异常调用可定位到具体来源。明细可在调用日志中展开查看。</div>
+<h3>7.7 外部主体与多知识库授权</h3>
+<p>凭证背后是<b>调用主体（Principal）</b>：一个主体可持有多个 API Key，也可被授予多个知识库的访问权，而不是“一个 Key 绑死一个库”。存量 API Key 升级时自动转成独立主体，其原有单库绑定迁移为等价授权。</p>
+<table><thead><tr><th>能力</th><th>说明</th></tr></thead><tbody>
+<tr><td>主体</td><td>应用主体（APPLICATION）与委托员工身份（USER，显式绑定 IdP subject），两类共用一套授权与审计模型</td></tr>
+<tr><td>多库授权</td><td>主体到知识库的授权记录，含状态、有效期与原因；一个主体可同时被授权多个知识库</td></tr>
+<tr><td>标签上限</td><td>授权上可设知识库级标签权限：留空继承该主体 API Key 的策略，设为“空”则只能访问公开资料</td></tr>
+<tr><td>变更审计</td><td>授权的授予 / 变更 / 撤销与凭证换绑均留审计记录，可追溯到操作人与原因；换绑凭证不会删掉仍持有共享授权的主体</td></tr>
+<tr><td>凭据类型</td><td>凭据分为 <b>Service Key</b>（管理员为主体签发的机器凭据）与 <b>个人访问令牌 PAT</b>（用户自助创建）两类，由 <code>credential_type</code> 区分；PAT 的 scope 变更单独留审计</td></tr>
+<tr><td>凭证轮换</td><td>轮换更换密钥内容但<b>保持同一 <code>principal_id</code></b>：知识库授权、标签上限与记忆身份全部保持不变，因此轮换不是一次重新授权</td></tr>
+<tr><td>主体级记忆</td><td>Memory 命名空间、Agent code 与 scope 授权都挂在主体而非单个 Key 上；可在 AGENT / TEAM / PROJECT / TASK / WORKFLOW / SESSION 六种作用域上授予读写</td></tr>
+<tr><td>外部身份绑定</td><td>外部用户到 USER 主体的绑定由管理员显式维护，不按邮箱 / 名称自动合并；绑定与撤销均留审计</td></tr>
+<tr><td>凭证清理</td><td>吊销后的凭证软删除（<code>deleted_at</code>），列表与认证查询过滤软删行；原因是记忆与 scope 审计表外键不可物理删除</td></tr>
+</tbody></table>
+<h3>7.8 事件总线</h3>
+<p>平台关键事件的持久流水：知识库、摄入、抽取、检索、治理与权限的每一次动作都会落一条记录，SSE 订阅推送的就是同一份数据。断线后可按事件号接着看，不必重放整条流。</p>
+<h3>7.9 嵌入组件</h3>
+<p>生成一段可直接粘贴到业务页面的问答组件：选定知识库与外观，复制代码即可上线，业务系统不必自行对接 API。</p>
+</section>
+
+<section id="p8"><h2>8. 一级菜单五：系统配置</h2>
+<table><thead><tr><th>二级模块</th><th>主要能力</th></tr></thead><tbody>
+<tr><td>配置总览</td><td>平台健康、版本与容量、最近变更；各配置页的统一入口</td></tr>
+<tr><td>模型配置</td><td>LLM、Embedding、Reranker、OCR/Vision；模型别名、Endpoint、Key、超时、默认模型</td></tr>
+<tr><td>用户与组织</td><td>用户、部门、用户组、状态、同步 <b>（仅管理员）</b></td></tr>
+<tr><td>角色与权限</td><td>平台角色、空间角色、对象 ACL、数据源权限继承</td></tr>
+<tr><td>知识 Schema</td><td>知识类型、实体类型、关系类型、属性 Schema；高级 Ontology P2</td></tr>
+<tr><td>存储与索引</td><td>全文、向量、图、对象存储状态及重建策略</td></tr>
+<tr><td>任务与告警</td><td>解析、抽取、Embedding、索引、同步、评测任务及异常告警</td></tr>
+<tr><td>审计日志</td><td>知识变更、裁决、权限、模型配置、API 调用审计</td></tr>
+<tr><td>知识空间</td><td>空间列表、成员、默认权限策略</td></tr>
+<tr><td>系统初始化</td><td>查看默认配置的来源；必要时用镜像内的出厂配置覆盖 <b>（仅管理员）</b></td></tr>
+<tr><td>角色菜单</td><td>按角色配置可见的功能入口：勾选即得该入口与其所需权限码</td></tr>
+</tbody></table>
+<div class="note"><b>原则：</b>系统配置只承载“平台怎么运行”，不承载“企业知识是什么”。Card、Assertion、Document、Graph 等业务知识对象始终在知识概览 / 知识生成 / 知识检索的业务语境中访问。</div>
+</section>
+
+<section id="p9"><h2>9. 核心知识模型</h2>
+<div class="flow">Knowledge Space（全局作用域）
+  └─ Knowledge Source
+      └─ Document / Structured Record
+          └─ Content Unit / Chunk
+              ├─ Evidence
+              ├─ Entity / Relation
+              └─ Assertion
+                    ├─ Judgment / Version
+                    ├─ Derived Assertion
+                    └─ Knowledge Card
+                          └─ Knowledge Graph / Index</div>
+<table><thead><tr><th>对象</th><th>产品定义</th><th>主要入口</th></tr></thead><tbody>
+<tr><td>Source</td><td>知识来源及同步责任边界</td><td>知识概览 / 知识生成</td></tr>
+<tr><td>Document</td><td>原始信息载体</td><td>知识概览 / 知识生成</td></tr>
+<tr><td>Chunk</td><td>解析后的内容与检索单元，不等于最终知识</td><td>文档详情 / 高级视图</td></tr>
+<tr><td>Assertion</td><td>带 Evidence、条件、版本和状态的明确知识陈述</td><td>知识概览 / 知识裁决 / 智能检索</td></tr>
+<tr><td>Evidence</td><td>支撑知识成立的可定位原文</td><td>对象详情 / 引用</td></tr>
+<tr><td>Knowledge Card</td><td>可独立理解和复用的标准知识单元</td><td>知识概览 / 智能检索</td></tr>
+<tr><td>Entity/Relation</td><td>业务对象及其关系</td><td>图谱 / 搜索</td></tr>
+<tr><td>Derived Knowledge</td><td>基于可信知识与规则/关系产生的候选新知识</td><td>知识生成 / 知识概览</td></tr>
+</tbody></table>
+</section>
+
+<section id="p10"><h2>10. 知识全生命周期</h2>
+<p>生命周期是整个产品的横向主线，也是知识库工作台的核心可视化对象：</p>
+<div class="flow">① 获取 Acquire
+文档导入 / Connector / API
+      ↓
+② 理解 Understand
+解析 / OCR / Layout / Chunk / Metadata
+      ↓
+③ 生成 Produce
+Entity / Relation / Assertion / Evidence
+      ↓
+④ 衍生 Derive
+Rule / Calculation / Graph / AI-assisted
+      ↓
+⑤ 治理 Govern
+Conflict / Review / Judgment / Version / ACL
+      ↓
+⑥ 组织 Organize
+Knowledge Card / Entity / Graph
+      ↓
+⑦ 发布 Publish
+BM25 / Vector / Graph / Structured Index
+      ↓
+⑧ 检索 Retrieve
+Search / Hybrid / Rerank / Trace
+      ↓
+⑨ 应用 Apply
+Human / API / MCP / SSE / Agent
+      ↓
+⑩ 评估与更新 Evolve
+Evaluation / Feedback / Gap / Rebuild / Expire</div>
+</section>
+
+<section id="p11"><h2>11. 角色与权限</h2>
+<table><thead><tr><th>角色</th><th>主要入口</th><th>典型任务</th></tr></thead><tbody>
+<tr><td>普通知识用户</td><td>知识概览、知识检索</td><td>查知识、看卡片、看引用</td></tr>
+<tr><td>知识管理员</td><td>知识概览、知识生成、知识检索</td><td>导入、同步、审核、运营</td></tr>
+<tr><td>知识审核员</td><td>知识生成</td><td>审核断言、冲突裁决、发布</td></tr>
+<tr><td>知识工程师</td><td>创建、检索、系统配置（部分）</td><td>解析策略、检索策略、Benchmark</td></tr>
+<tr><td>应用开发者</td><td>接口服务</td><td>API/MCP/SSE 集成、凭证与日志</td></tr>
+<tr><td>平台管理员</td><td>系统配置</td><td>模型、用户、权限、存储、审计</td></tr>
+</tbody></table>
+<h3>11.1 角色与菜单可见性</h3>
+<p>角色决定“能不能做”，<b>角色菜单配置</b>决定“看得见多少”。<b>没有第二个产品形态，也没有可手动切换的视图</b>：登录时服务端按角色下发可见菜单与权限码，前端据此裁剪模块内 Tab，一级菜单本身对所有角色一致。</p>
+<table><thead><tr><th>模块</th><th>全部角色（按权限码）</th><th>管理员增量（ADMIN / KNOWLEDGE_ADMIN）</th></tr></thead><tbody>
+<tr><td>知识概览</td><td>5 个 Tab 全开放（workbench:view / workbench:asset）</td><td>—</td></tr>
+<tr><td>知识生成</td><td>生成配置 / 文档导入 / 知识裁决 / 知识衍生</td><td>+ 生成概览、连接器、外部知识、知识台账</td></tr>
+<tr><td>知识检索</td><td>智能检索 / 检索测试 / 检索策略 / 知识图谱</td><td>+ 检索链路追踪、回答反馈、检索评测</td></tr>
+<tr><td>接口服务</td><td>服务</td><td>+ 接口概览、API、MCP、SSE、事件总线、凭证、主体、嵌入组件、调用日志</td></tr>
+<tr><td>系统配置</td><td>按权限码可见的配置页（不含用户与组织、系统初始化）</td><td>+ 用户与组织、系统初始化；入口位于侧栏底部工具区齿轮</td></tr>
+</tbody></table>
+<div class="note"><b>落点与死链：</b>进入某模块时落在该模块<b>第一个可见 Tab</b>（知识生成即「文档导入」、接口服务即「服务」）。若通过旧书签或本地存储落到一个当前不可见的页面，自动回落到该模块默认页；页面内的快捷入口同样按可见性置灰，不留下点了没反应的死链。</div>
+<div class="note"><b>未知角色兜底：</b>未识别的角色一律降级为 <code>VIEWER</code>（最小权限集），避免脏角色数据变成越权。</div>
+</section>
+
+<section id="p12"><h2>12. 关键业务流程</h2>
+<h3>12.1 从文档到可信知识</h3>
+<div class="flow">知识生成 → 文档导入 → 解析预览 → 自动抽取
+→ 候选 Assertion + Evidence
+→ 冲突检测
+→ 必要时裁决
+→ Knowledge Card
+→ 发布
+→ 工作台资产统计 / 知识检索可见</div>
+<h3>12.2 从连接器到持续知识</h3>
+<div class="flow">创建 Connector → 首次同步 → 生成 Document/Record
+→ 知识生产 → 发布
+→ 定时/事件增量同步
+→ 检测变更 → 旧知识失效/重算 → 新版本发布</div>
+<h3>12.3 从问题到知识服务</h3>
+<div class="flow">用户/API/MCP Query
+→ Query Rewrite
+→ BM25 + Vector (+ Graph/Structured)
+→ ACL
+→ RRF → Rerank
+→ Evidence / Card / Assertion
+→ Answer + Citation
+→ Trace + Evaluation</div>
+</section>
+
+<section id="p13"><h2>13. MVP 与版本规划</h2>
+<table><thead><tr><th>阶段</th><th>核心目标</th><th>范围</th></tr></thead><tbody>
+<tr><td>P0 MVP</td><td>知识从进入到可检索闭环</td><td>五大一级菜单骨架；File/URL/Text；Document/Chunk；BM25/Vector/RRF/Rerank；Search/Test/Trace；API/SSE；基础模型/用户配置</td></tr>
+<tr><td>P0-D</td><td>形成产品差异化</td><td>Assertion、Evidence、Knowledge Card、Lineage、工作台治理指标</td></tr>
+<tr><td>P1</td><td>可信知识生产</td><td>数据库/API Connector、增量同步、Entity/Relation、知识衍生、Conflict/Judgment、ACL、版本、Benchmark</td></tr>
+<tr><td>P2</td><td>知识智能化</td><td>Ontology、Knowledge Graph、Graph Retrieval、GraphRAG、Query Planner、Query Decomposition、MCP、Agentic Retrieval</td></tr>
+</tbody></table>
+<p><b>暂不作为一级菜单：</b>知识空间、Chunk、Entity、Relation、Assertion、Graph、Evaluation、任务中心等。它们通过工作台快速入口、对象详情、二级页面或高级模式进入。</p>
+</section>
+
+<section id="p14"><h2>14. 产品指标与验收</h2>
+<table><thead><tr><th>指标</th><th>目标/定义</th></tr></thead><tbody>
+<tr><td>Trusted Knowledge Coverage</td><td>已审核且可追溯有效知识 / 全部有效知识</td></tr>
+<tr><td>知识可追溯率</td><td>Card / Assertion 100% 可回溯到 Evidence 与来源</td></tr>
+<tr><td>文档解析成功率</td><td>MVP 常见企业文档目标 ≥95%</td></tr>
+<tr><td>Hit@5</td><td>标准评测集目标 ≥90%</td></tr>
+<tr><td>Citation Accuracy</td><td>目标 ≥95%</td></tr>
+<tr><td>治理积压</td><td>Pending/Conflict/Expired 的数量、时长与趋势</td></tr>
+<tr><td>知识新鲜度</td><td>超过更新周期仍未同步/复核的知识比例</td></tr>
+<tr><td>应用可用性</td><td>API/MCP/SSE 成功率、P95 延迟、错误率</td></tr>
+</tbody></table>
+<div class="note ok"><b>最终产品心智：</b>用户打开平台首先看到“企业知识现在是什么状态”；需要增加知识时进入“知识生成”；需要验证知识能否被找到时进入“知识检索”；需要让系统和 Agent 使用知识时进入“接口服务”；只有管理员才频繁进入“系统配置”。</div>
+</section>
+</main><footer>企业级智能知识库平台 · 产品规格说明书 PRD V2.2 · 五大一级菜单·知识生成与图谱检索版</footer>
+</div></body></html>

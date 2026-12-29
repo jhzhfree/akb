@@ -41,11 +41,14 @@ export interface PurgeResult {
 export interface KnowledgeSource {
   id:number; sourceCode:string; knowledgeBaseId:number; name:string; sourceType:string
   sourceUri:string; authorityScore:number; status:string; createdTime?:string
+  /** 台账身份证：责任人 / 生效日 / 失效日 / 适用范围。空表示「未登记」而非「已失效」。 */
+  ownerUserId?:number|null; effectiveAt?:string|null; expireAt?:string|null; scope?:string|null
 }
 export interface KnowledgeDocument {
   id:number; documentCode:string; title:string; mimeType?:string; parseStatus:string
   chunkCount:number; createdTime?:string
   sourceId?:number; sourceName?:string
+  extractionStatus?:string|null; indexStatus?:string|null; extractionSummaryJson?:string|null
   /** 文档状态机（设计 §16.1）：UPLOADED→PROCESSING→READY/FAILED→RETRYING→PROCESSING。 */
   status?:string; currentStage?:string; retryCount?:number; errorMessage?:string|null
 }
@@ -450,9 +453,10 @@ export interface ScoreChannelHit {
 }
 /** 候选分数构成：RRF → 质量加权 → 重排 → 最终分，外加命中与过滤解释。 */
 export interface ScoreBreakdown {
-  chunkBoost?:number; chunkSignals?:Record<string,number>
   rrfScore?:number; rrfK?:number; channelWeights?:Record<string,number>
   channels?:ScoreChannelHit[]; qualityBoost?:number; qualitySignals?:Record<string,number>
+  /** 原文段落加成：只在原文段落（CONTENT_UNIT）上出现，说明这段为什么会提权。 */
+  chunkBoost?:number; chunkSignals?:Record<string,number>
   preRerankScore?:number; rerankScore?:number; finalScore?:number
   fusionRank?:number; rerankRank?:number; rankDelta?:number
   whyMatched?:string[]; filteredBy?:string[]
@@ -574,6 +578,11 @@ export interface AuthMe extends AuthStatus {
   roleLabel:string
   /** 该角色登录后默认进入的视图 key。 */
   homeView:string
+  /**
+   * 该角色可见的菜单项 key：由「系统配置 · 角色菜单」配置下发，
+   * 是菜单裁剪的权威来源——角色能看到哪些模块功能菜单，以这份清单为准。
+   */
+  menu:string[]
 }
 /** 角色字典：角色码、中文名、职责说明与自带权限码。 */
 export interface RoleCatalogItem {
@@ -585,7 +594,7 @@ export interface RoleCatalog { roles:RoleCatalogItem[]; permissions:Record<strin
 
 export interface ExternalEndpoint { method:string; path:string; summary:string }
 export interface ExternalRestChannel {
-  enabled:boolean; basePath:string; auth:string; endpoints:ExternalEndpoint[]
+  enabled:boolean; agentMemoryEnabled:boolean; basePath:string; auth:string; endpoints:ExternalEndpoint[]
 }
 export interface ExternalMcpChannel {
   enabled:boolean; endpoint:string; protocolVersion:string; methods:string[]; tools:string[]
@@ -598,14 +607,31 @@ export interface ExternalServiceOverview {
   activeKeys:number; docs:{ openapi:string; swaggerUi:string }
 }
 export interface ExternalKeyRow {
+  identityMode?: string
+  workloadPolicyId?: number | null
   id:number; keyCode:string; name:string; keyPrefix:string
   knowledgeBaseId:number|null; knowledgeBaseName:string|null
+  grantedKnowledgeBaseCount?:number
+  principalId?:number|null; principalName?:string|null
   scopes:string; rateLimitPerMinute:number; status:string
+  memoryNamespace?:string|null; memoryAgentCode?:string|null
+  /** 记忆身份取自主体 Memory Profile 还是 Key 旧列：主体优先，控制台据此说明轮换不会改变它。 */
+  memoryIdentitySource?:'PRINCIPAL'|'KEY'|null
+  credentialType?:string|null
+  ownerUserId?:number|null
+  memoryReadEnabled?:boolean; memoryWriteEnabled?:boolean
   expiresAt:string|null; lastUsedAt:string|null; createdByName:string|null; createdTime:string
   /** 明文仅创建响应携带一次。 */
   secret?:string
 }
 export interface ExternalAuditRow {
+  applicationPrincipalId?: number | null
+  agentPrincipalId?: number | null
+  proofProfile?: string | null
+  signingKid?: string | null
+  workloadSessionId?: string | null
+  workloadInvocationId?: string | null
+  workloadMessageId?: string | null
   id:number; keyId:number|null; keyCode:string|null; channel:string; method:string
   knowledgeBaseId:number|null; statusCode:number; durationMs:number
   traceId:string|null; message:string|null; createdTime:string
@@ -774,6 +800,8 @@ export interface IntegrationCallRow {
   status?:number|null; latencyMs?:number|null; traceId?:string|null; message?:string|null
   /** 调用方名称：凭证自命名的接入方，便于人工辨认。 */
   caller?:string|null
+  /** 调用方 IP：凭证只说到哪个 Key，IP 才说到从哪台机器来——同一枚 Key 被复制到多处时靠它区分。 */
+  callerIp?:string|null
   /** 明文传入参数（查询串 + 路径变量 + 请求体）；仅密钥、token 等凭证字段替换为 ***。 */
   requestParams?:string|null
   /** 明文返回数据；SSE 只记录握手结果，不记录流式正文。列表接口超过长度时会截断并标注。 */

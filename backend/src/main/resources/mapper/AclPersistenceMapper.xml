@@ -45,6 +45,7 @@ SELECT DISTINCT permission_tag FROM (
 <select id="agentSources" resultType="map" useCache="false" flushCache="true">
   SELECT src.source_code AS code, LEFT(src.name, 160) AS title
   FROM t_source src
+  JOIN t_knowledge_base kb ON kb.id=src.knowledge_base_id AND kb.status='ACTIVE'
   WHERE src.knowledge_base_id=#{kb} AND src.status='ACTIVE'
     AND LOCATE(#{keyword},src.name)>0
     <include refid="agentSourceAccess"/>

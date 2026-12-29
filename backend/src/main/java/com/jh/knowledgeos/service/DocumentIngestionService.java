@@ -8,7 +8,9 @@ import com.jh.knowledgeos.domain.KnowledgeDocument;
 import com.jh.knowledgeos.domain.KnowledgeSource;
 import com.jh.knowledgeos.mapper.KnowledgeMapper;
 import com.jh.knowledgeos.mapper.DocumentMapper;
+import com.jh.knowledgeos.mapper.ExtractionPostStageMapper;
 import com.jh.knowledgeos.mapper.EvidenceMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -61,10 +63,15 @@ public class DocumentIngestionService {
 
     private final TaskCenterService taskCenterService;
 
+    private final DocumentExtractionAccess extractionAccess;
+
+    private final ExtractionPostStageMapper postStageMapper;
+
     public DocumentIngestionService(KnowledgeMapper mapper, AiClient aiClient, KnowledgeExtractionService extractionService, ObjectMapper
         objectMapper, IdGenerator idGenerator, TransactionRunner transactionRunner, IndexOutboxService outboxService, IngestionObservabilityService
         observabilityService, SourceFileStorageService sourceFileStorage, PlatformEventPublisher publisher, ChunkPolicyService chunkPolicyService,
-        KbScenarioService kbScenarioService, @Lazy TaskCenterService taskCenterService, DocumentMapper documentMapper, EvidenceMapper evidenceMapper) {
+        KbScenarioService kbScenarioService, @Lazy TaskCenterService taskCenterService, DocumentMapper documentMapper, EvidenceMapper evidenceMapper,
+        DocumentExtractionAccess extractionAccess, ExtractionPostStageMapper postStageMapper) {
         this.evidenceMapper = evidenceMapper;
         this.documentMapper = documentMapper;
         this.mapper = mapper;
@@ -77,6 +84,8 @@ public class DocumentIngestionService {
         this.observabilityService = observabilityService;
         this.sourceFileStorage = sourceFileStorage;
         this.publisher = publisher;
+        this.extractionAccess = extractionAccess;
+        this.postStageMapper = postStageMapper;
         this.chunkPolicyService = chunkPolicyService;
         this.kbScenarioService = kbScenarioService;
         this.taskCenterService = taskCenterService;
@@ -122,6 +131,7 @@ public class DocumentIngestionService {
      * traceability.
      */
     public Map<String, Object> retry(Long documentId) throws Exception {
+        extractionAccess.requireWrite(documentId);
         Map<String, Object> context = documentMapper.findDocumentRetryContext(documentId);
         if (context == null) {
             throw new IllegalArgumentException("文档不存在：" + documentId);
@@ -229,6 +239,9 @@ public class DocumentIngestionService {
                     int revision = retryDocumentId == null ? 1 : documentMapper.nextChunkRevision(document.getId());
                     List<Map<String, Object>> indexChunks = persistChunks(knowledgeBaseId, source, document, parsedChunks, revision);
                     documentMapper.updateDocumentParsed(document.getId(), String.valueOf(parsed.get("text")), indexChunks.size(), "PARSED");
+                    // 索引事件此刻只是入队，还没投递成功。记成 PENDING 而不是留空：
+                    // 投递失败后这批文档能被筛出来，而不是被当成“已经可检索”。
+                    documentMapper.updateIndexStatus(document.getId(), "PENDING");
                     Map<String, Object> indexEvent = outboxService.enqueue(knowledgeBaseId, "DOCUMENT", "KB:" + knowledgeBaseId + ":DOCUMENT:" +
                         document.getId(), "DOCUMENT_CHUNKS_UPSERT", AiApiPaths.INDEX_CHUNKS, buildIndexReference(knowledgeBaseId, document),
                         "DOCUMENT_CHUNKS:" + document.getId() + ":" + revision);
@@ -243,6 +256,7 @@ public class DocumentIngestionService {
                     throw new IllegalStateException("Persist parsed document failed", ex);
                 }
             });
+            observabilityService.checkpoint(run.getId(), state.indexChunks.size(), 0, 0);
             stageHolder[0] = "CHUNK";
             publisher.emitUser(PlatformEventTypes.CHUNK_CHANGED, knowledgeBaseId, PlatformEventPublisher.SOURCE_UI, "DOCUMENT",
                 String.valueOf(state.document.getId()), "文档切片完成：" + state.indexChunks.size() + " 个 Chunk（revision " + state.revision + "）",
@@ -253,13 +267,32 @@ public class DocumentIngestionService {
             observabilityService.event(run.getId(), "EXTRACTION_STARTED", "EXTRACT", "RUNNING", "开始抽取 Knowledge Card / Claim / Entity / Relation", null);
             stageHolder[0] = "EXTRACT";
             documentMapper.updateDocumentState(state.document.getId(), "PROCESSING", "EXTRACT", null, retryCount);
-            Map<String, Object> knowledgeResult = extractionService.extract(buildExtractionPayload(knowledgeBaseId, state.source, state.document,
-                parsed, state.indexChunks, parsedChunks));
+            /**
+             * units 必须传入库后的标准单元（indexChunks），不能传解析器的原始块（parsedChunks）：
+             * 只有前者带 evidence_code / content_unit_id。
+             *
+             * <p>抽取服务在模型调用失败时会走兜底路径，兜底是逐 unit 产出知识的，而它认的是
+             * evidence_code——拿不到就一条也产不出来，表现为这篇文档候选数为 0。这曾是"批量
+             * 导入静默丢知识"的直接原因。</p>
+             *
+             * <p>模型返回的 evidence_ids 同样出自这个字段：传原始块时它恒为空，证据就只能回落
+             * 到整篇文档，引用被系统性夸大。</p>
+             */
+            Map<String, Object> extractionPayload = buildExtractionPayload(knowledgeBaseId, state.source, state.document,
+                parsed, state.indexChunks, state.indexChunks);
+            documentMapper.updateExtractionStatus(state.document.getId(), "RUNNING");
+            Map<String, Object> knowledgeResult = extractionService.extract(extractionPayload);
             int cardCount = resultCount(knowledgeResult, "cards");
             int claimCount = resultCount(knowledgeResult, "claims");
+            String extractionStatus = String.valueOf(knowledgeResult.get("extractionStatus"));
+            observabilityService.checkpoint(run.getId(), state.indexChunks.size(), cardCount, claimCount);
+            if (!"EXTRACTED".equals(extractionStatus)) {
+                observabilityService.event(run.getId(), "EXTRACTION_" + extractionStatus, "EXTRACT", "WARN",
+                    "抽取阶段完成：" + extractionStatus, extractionEventDetail(state.document.getId(), knowledgeResult));
+            }
             observabilityService.event(run.getId(), "EXTRACTION_COMPLETED", "EXTRACT", "SUCCESS", "候选知识抽取完成",
                 extractionEventDetail(state.document.getId(), knowledgeResult));
-            observabilityService.complete(run.getId(), state.indexChunks.size(), cardCount, claimCount);
+            observabilityService.completeOutcome(run.getId(), state.indexChunks.size(), cardCount, claimCount, extractionStatus);
             Map<String, Object> result = new LinkedHashMap<String, Object>();
             result.put("runId", run.getId());
             result.put("runCode", run.getRunCode());
@@ -269,12 +302,12 @@ public class DocumentIngestionService {
             result.put("chunkCount", state.indexChunks.size());
             result.put("chunkRevision", state.revision);
             result.put("status", "READY");
+            result.put("extractionStatus", extractionStatus);
             result.put("index", state.indexEvent);
             result.put("standardIndex", state.standardEvent);
             result.put("standard", standardSummary(standard));
             result.put("knowledge", knowledgeResult);
-            // READY is claimed only after extraction succeeded: the document is not usable
-            // knowledge while its cards and claims are still missing.
+            // READY describes parsed source readiness; extraction and index status are independent dimensions.
             stageHolder[0] = "READY";
             documentMapper.updateDocumentState(state.document.getId(), "READY", "READY", null, retryCount);
             publisher.emitUser(PlatformEventTypes.INGESTION_COMPLETED, knowledgeBaseId, PlatformEventPublisher.SOURCE_UI, "INGESTION_RUN",
@@ -286,6 +319,7 @@ public class DocumentIngestionService {
             Long failedDocument = documentIdHolder[0];
             if (failedDocument != null) {
                 documentMapper.updateDocumentState(failedDocument, "FAILED", stageHolder[0], abbreviate(ex.getMessage(), 900), retryCount);
+                if ("EXTRACT".equals(stageHolder[0])) { documentMapper.updateExtractionStatus(failedDocument, "FAILED"); }
             }
             Map<String, Object> detail = receivedDetail(run, material, authorityScore);
             detail.put("stage", stageHolder[0]);
@@ -336,6 +370,8 @@ public class DocumentIngestionService {
         detail.put("chunkCount", state.indexChunks.size());
         detail.put("cardCount", cardCount);
         detail.put("claimCount", claimCount);
+        detail.put("extractionStatus", knowledgeResult.get("extractionStatus"));
+        detail.put("extractionStats", knowledgeResult.get("extractionStats"));
         detail.put("conflictCount", resultCount(knowledgeResult, "conflicts"));
         return detail;
     }
@@ -353,6 +389,115 @@ public class DocumentIngestionService {
     }
 
     /**
+     * 只重跑抽取，不重新解析文件。
+     *
+     * <p>解析很贵：要重读文件、重新切片、重建证据。而"抽不出来"往往只是模型那一次没给
+     * 东西，与解析结果无关。这时候重新解析一遍，除了把已经建立的引用关系全部作废，没有
+     * 任何收益——引用指向的证据编码会换一批，旧的引用就成了死链。</p>
+     *
+     * <p>因此这里复用已入库的标准单元与其证据编码：重跑产出的知识仍然锚在原来的原文位置。
+     * 知识内容变了，已有索引不再反映当前内容，所以索引状态置为 STALE，由调用方决定何时
+     * 重建——重跑抽取本身不碰索引。</p>
+     */
+    public Map<String, Object> reextract(Long documentId) {
+        Map<String, Object> context = extractionAccess.requireWrite(documentId);
+        List<Map<String, Object>> units = documentMapper.findUnitsWithEvidence(documentId);
+        if (units == null || units.isEmpty()) { throw new IllegalStateException("No active evidence-backed units; parse the document first"); }
+        com.jh.knowledgeos.domain.IngestionRun run = observabilityService.start(
+            Long.valueOf(String.valueOf(context.get("knowledgeBaseId"))), "重跑抽取：" + context.get("title"));
+        documentMapper.updateExtractionStatus(documentId, "RUNNING");
+        try {
+            Map<String, Object> payload = new LinkedHashMap<String, Object>();
+            payload.put("knowledgeBaseId", context.get("knowledgeBaseId"));
+            payload.put("sourceId", context.get("sourceId"));
+            payload.put("documentId", documentId);
+            // Only current units form model input; raw_text may describe an older failed parsing attempt.
+            List<String> texts = new ArrayList<String>();
+            for (Map<String, Object> unit : units) { texts.add(String.valueOf(unit.get("content"))); }
+            payload.put("text", String.join("\n\n", texts));
+            payload.put("chunks", units);
+            payload.put("units", units);
+            payload.put("permissionTags", context.get("permissionTags"));
+            Map<String, Object> knowledge = extractionService.extract(payload);
+            int cards = resultCount(knowledge, "cards");
+            int claims = resultCount(knowledge, "claims");
+            observabilityService.checkpoint(run.getId(), units.size(), cards, claims);
+            String outcome = String.valueOf(knowledge.get("extractionStatus"));
+            documentMapper.refreshDocumentIndexStatus(documentId);
+            observabilityService.event(run.getId(), "EXTRACTION_COMPLETED", "EXTRACT", outcome,
+                "重跑抽取完成", extractionEventDetail(documentId, knowledge));
+            observabilityService.completeOutcome(run.getId(), units.size(), cards, claims, outcome);
+            Map<String, Object> result = new LinkedHashMap<String, Object>();
+            result.put("documentId", documentId);
+            result.put("runId", run.getId());
+            result.put("unitCount", units.size());
+            result.put("cards", cards);
+            result.put("claims", claims);
+            result.put("persisted", persistedCount(knowledge));
+            result.put("extractionStatus", outcome);
+            result.put("extractionStats", knowledge.get("extractionStats"));
+            result.put("postProcessingWarnings", knowledge.get("postProcessingWarnings"));
+            return result;
+        } catch (RuntimeException ex) {
+            documentMapper.updateExtractionStatus(documentId, "FAILED");
+            observabilityService.fail(run.getId(), "EXTRACT", ex);
+            throw ex;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> replayExtractionPostProcessing(Long documentId) {
+        extractionAccess.requireWrite(documentId);
+        Map<String, Object> extraction = documentMapper.getExtractionSummary(documentId);
+        if (extraction == null || extraction.get("summaryJson") == null) {
+            throw new IllegalStateException("Document has no extraction run to replay");
+        }
+        try {
+            Map<String, Object> summary = objectMapper.readValue(String.valueOf(extraction.get("summaryJson")), Map.class);
+            String runId = String.valueOf(summary.get("runId"));
+            if ("null".equals(runId) || runId.trim().isEmpty()) {
+                throw new IllegalStateException("Document has no durable post-processing run");
+            }
+            int replayed = transactionRunner.required(() -> postStageMapper.replayFailedStages(documentId, runId));
+            if (replayed == 0) { throw new IllegalStateException("No failed post-processing stages are available to replay"); }
+            documentMapper.updateExtractionStatus(documentId, "PARTIAL");
+            Map<String, Object> result = new LinkedHashMap<String, Object>();
+            result.put("documentId", documentId);
+            result.put("runId", runId);
+            result.put("replayedStages", replayed);
+            result.put("status", "PARTIAL");
+            return result;
+        } catch (IllegalStateException ex) { throw ex; }
+        catch (Exception ex) { throw new IllegalStateException("Could not read extraction replay checkpoint", ex); }
+    }
+
+    /**
+     * 这一次抽取实际留下的知识条数：新增 + 复用。
+     *
+     * <p>复用也算留下东西——它命中了已有知识并把这一次的证据补了上去，本身就是有价值的
+     * 结果。只有两类加起来为 0，才说明这次运行真的什么都没留下，需要考虑重试。</p>
+     */
+    @SuppressWarnings("unchecked")
+    private int persistedCount(Map<String, Object> result) {
+        Object stats = result.get("extractionStats");
+        if (!(stats instanceof Map)) {
+            return resultCount(result, "cards") + resultCount(result, "claims");
+        }
+        Map<String, Object> map = (Map<String, Object>) stats;
+        return statValue(map.get("card"), "created") + statValue(map.get("card"), "reused")
+            + statValue(map.get("claim"), "created") + statValue(map.get("claim"), "reused");
+    }
+
+    @SuppressWarnings("unchecked")
+    private int statValue(Object stats, String key) {
+        if (!(stats instanceof Map)) {
+            return 0;
+        }
+        Object value = ((Map<String, Object>) stats).get(key);
+        return value instanceof Number ? ((Number) value).intValue() : 0;
+    }
+
+    /**
      * What the EXTRACTION_COMPLETED event gets to keep about an extraction.
      *
      * <p>The extractor returns the whole reasoned output of a document — every card body, every
@@ -367,7 +512,17 @@ public class DocumentIngestionService {
         detail.put("documentId", documentId);
         detail.put("cardCount", sizeOf(knowledge.get("cards")));
         detail.put("claimCount", sizeOf(knowledge.get("claims")));
+        // 处置明细：候选多少、真正写入多少、复用了多少、被质量闸门拒了多少。
+        // 台账上的 cardCount/claimCount 是写入数；没有这份明细，一次“写入 0 条”无法区分
+        // 是上游没给候选、还是候选全被拒、还是全部命中已有知识——而这三种处理完全不同。
+        detail.put("cardStats", statBlock(knowledge, "card"));
+        detail.put("claimStats", statBlock(knowledge, "claim"));
         detail.put("entityCount", sizeOf(knowledge.get("entities")));
+        // 排队耗时：判断模型是不是这条链路的瓶颈。
+        Object queued = knowledge.get("extractionQueueMs");
+        if (queued != null) {
+            detail.put("extractionQueueMs", queued);
+        }
         detail.put("relationCount", sizeOf(knowledge.get("relations")));
         detail.put("conflictCount", sizeOf(knowledge.get("conflicts")));
         detail.put("cardCodes", codesOf(knowledge.get("cards"), "knowledge_code", 20));
@@ -380,6 +535,20 @@ public class DocumentIngestionService {
             detail.put("entityResolutionDegraded", resolved.get("degraded"));
         }
         return detail;
+    }
+
+    /**
+     * 抽取结果里某一类对象的处置统计；拿不到就返回 null，而不是返回一串 0——
+     * “没有统计”和“统计出来都是 0”是两件事，后者会让人以为上游一个候选都没给。
+     */
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> statBlock(Map<String, Object> knowledge, String kind) {
+        Object stats = knowledge.get("extractionStats");
+        if (!(stats instanceof Map)) {
+            return null;
+        }
+        Object block = ((Map<String, Object>) stats).get(kind);
+        return block instanceof Map ? (Map<String, Object>) block : null;
     }
 
     private int sizeOf(Object value) {

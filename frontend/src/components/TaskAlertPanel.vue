@@ -6,7 +6,7 @@
   <section class="kb-page">
     <header class="kb-section-head">
       <div>
-        <div class="kb-eyebrow">TASK &amp; ALERT</div>
+        <div class="kb-eyebrow">系统配置</div>
         <h1 class="kb-title mt-1">任务与告警</h1>
         <p class="kb-muted mt-1">
           解析、抽取、索引、衍生与评测作业统一登记：失败可重试，死信需人工决策；告警规则把指标阈值变成可处理的事件。
@@ -31,10 +31,15 @@
 
     <div v-if="error" class="kb-alert-error mt-3">{{ error }}</div>
 
-    <div class="mt-4 flex flex-wrap gap-2">
-      <button v-for="item in tabs" :key="item.key" class="kb-chip" :class="tab===item.key?'kb-chip-active':''"
+    <!-- 切换样式与「知识资产」保持一致：一排圆角小按钮，选中态用 info 底色。 -->
+    <div class="mb-3 mt-4 flex flex-wrap gap-2">
+      <button v-for="item in tabs" :key="item.key"
+        class="rounded-lg border px-3 py-1.5 text-[13px] transition"
+        :class="tab===item.key
+          ? 'border-[color:var(--info-bd)] kb-state-info'
+          : 'border-ink-200 bg-white text-ink-600 hover:border-[color:var(--info-bd)]'"
         @click="tab=item.key">
-        {{ item.label }}<em v-if="item.count!==undefined"> {{ item.count }}</em>
+        {{ item.label }}<em v-if="item.count!==undefined" class="ml-1 not-italic tabular-nums opacity-70">{{ item.count }}</em>
       </button>
     </div>
 
@@ -74,9 +79,10 @@
               <td>{{ task.retryCount || 0 }} / {{ task.maxAttempts || 3 }}</td>
               <td class="kb-muted text-[11px]">{{ task.createdTime || '-' }}</td>
               <td class="whitespace-nowrap text-right">
-                <button class="kb-link" @click="openDetail(task)">详情</button>
-                <button class="kb-link ml-2" :disabled="!retryable(task)" @click="retry(task)">重试</button>
-                <button class="kb-link ml-2" :disabled="!cancelable(task)" @click="cancel(task)">取消</button>
+                <!-- 与「存储与索引 · 蓝绿索引版本」一致：size=small + plain，危险/中断类动作用 type 区分 -->
+                <el-button size="small" plain @click="openDetail(task)">详情</el-button>
+                <el-button size="small" plain :disabled="!retryable(task)" @click="retry(task)">重试</el-button>
+                <el-button size="small" type="warning" plain :disabled="!cancelable(task)" @click="cancel(task)">取消</el-button>
               </td>
             </tr>
           </tbody>
@@ -117,9 +123,9 @@
               <td class="kb-muted text-[11px]">{{ alert.firstSeen || '-' }} / {{ alert.lastSeen || '-' }}</td>
               <td><span class="kb-badge" :class="badgeClass(alert.status)">{{ alertLabel(alert.status) }}</span></td>
               <td class="whitespace-nowrap text-right">
-                <button class="kb-link" v-if="alert.status==='OPEN'" @click="ack(alert)">认领</button>
-                <button class="kb-link ml-2" v-if="alert.status!=='RESOLVED'" @click="resolve(alert)">关闭</button>
-                <button class="kb-link ml-2" v-if="alert.status==='RESOLVED'" @click="reopen(alert)">重开</button>
+                <el-button v-if="alert.status==='OPEN'" size="small" plain @click="ack(alert)">认领</el-button>
+                <el-button v-if="alert.status!=='RESOLVED'" size="small" plain @click="resolve(alert)">关闭</el-button>
+                <el-button v-if="alert.status==='RESOLVED'" size="small" type="warning" plain @click="reopen(alert)">重开</el-button>
               </td>
             </tr>
           </tbody>
@@ -159,9 +165,9 @@
                 </span>
               </td>
               <td class="whitespace-nowrap text-right">
-                <button class="kb-link" @click="openRule(rule)">编辑</button>
-                <button class="kb-link ml-2" @click="toggleRule(rule)">{{ rule.enabled ? '停用' : '启用' }}</button>
-                <button class="kb-link ml-2 text-[color:var(--danger)]" @click="removeRule(rule)">删除</button>
+                <el-button size="small" plain @click="openRule(rule)">编辑</el-button>
+                <el-button size="small" type="warning" plain @click="toggleRule(rule)">{{ rule.enabled ? '停用' : '启用' }}</el-button>
+                <el-button size="small" type="danger" plain @click="removeRule(rule)">删除</el-button>
               </td>
             </tr>
           </tbody>

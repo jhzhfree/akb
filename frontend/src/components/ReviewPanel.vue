@@ -1,5 +1,13 @@
 <template>
   <section class="review-stack">
+    <!-- 页面标题：eyebrow 是所属模块，主标题是菜单名（与其它 Tab 一致）。 -->
+    <header class="kb-section-head mb-3">
+      <div>
+        <div class="kb-eyebrow">知识生成</div>
+        <h1 class="kb-title mt-1">知识裁决</h1>
+        <p class="kb-muted mt-1">冲突与待审核知识集中在这里裁：按证据打分给建议，高风险对象必须人工复核。</p>
+      </div>
+    </header>
     <div class="section-header">
       <h2>{{ titleText }}</h2>
       <el-button type="primary" :loading="adjudicating" @click="emit('adjudicate')">运行智能裁决</el-button>
@@ -108,7 +116,9 @@
                 </header>
                 <div class="judge-side-value">{{ side.content || '—' }}</div>
                 <div class="judge-side-meta">
-                  {{ side.objectCode || '—' }} · {{ statusLabel(side.status) }} · 版本 v{{ side.versionNo ?? 1 }} · 置信度 {{ score(side.confidence) }} · 证据 {{ side.evidenceCount ?? 0 }}
+                  {{ side.objectCode || '—' }} · {{ statusLabel(side.status) }} ·
+                  版本 v{{ side.versionNo ?? 1 }} · 置信度 {{ score(side.confidence) }} ·
+                  证据 {{ side.evidenceCount ?? 0 }}
                 </div>
                 <div v-if="conditionText(side)" class="judge-side-cond">条件：{{ conditionText(side) }}</div>
               </article>
@@ -145,6 +155,9 @@
             <div class="judge-actions">
               <el-button size="small" type="success" :disabled="!selectedReviewCode" @click="submitReview('APPROVED')">批准生效</el-button>
               <el-button size="small" type="danger" :disabled="!selectedReviewCode" @click="submitReview('REJECTED')">驳回</el-button>
+              <!-- 自动批准的对象也要能退回来：宽松模式下知识是先进库再看的，发现不对就得有
+                   办法退回人工确认，否则界面上只有批准和驳回，改不回待审。 -->
+              <el-button size="small" type="warning" plain :disabled="!selectedReviewCode" @click="submitReview('UNCERTAIN')">退回待审</el-button>
               <el-button size="small" type="warning" :disabled="!selectedReviewCode" @click="submitReview('PENDING_REVIEW')">要求补充证据</el-button>
             </div>
           </template>
@@ -227,7 +240,8 @@ const emit=defineEmits<{
 
 const comment=ref('')
 const focus=computed(()=>props.focus||'judgment')
-const TITLES:Record<string,string>={review:'待审核知识',conflict:'知识冲突',judgment:'知识裁决工作台'}
+// 页面标题已经写了「知识裁决」，这里的工作区名不再重复"知识"，避免连着两个同样的词。
+const TITLES:Record<string,string>={review:'待审核知识',conflict:'知识冲突',judgment:'裁决工作台'}
 const titleText=computed(()=>TITLES[focus.value]||TITLES.judgment)
 const openConflicts=computed(()=>props.conflicts.filter(item=>String(item.status||'OPEN').toUpperCase()==='OPEN'))
 const humanReviewCount=computed(()=>props.assessments.filter(item=>item.requiresHumanReview).length)
@@ -384,7 +398,15 @@ const submitReview=(decision:string):void=>{
 .judge-comment{margin-top:4px}
 .judge-evidence-group{margin-bottom:12px}
 .judge-evidence-label{font-size:11px;font-weight:600;color:var(--el-text-color-secondary);margin-bottom:6px}
-.judge-evidence{border:1px solid var(--el-border-color-lighter);border-radius:8px;padding:8px 10px;margin-bottom:8px;cursor:pointer;background:var(--bg-sub);transition:border-color .15s}
+.judge-evidence {
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  background: var(--bg-sub);
+  transition: border-color .15s;
+}
 .judge-evidence:hover{border-color:var(--el-color-primary-light-5)}
 .judge-evidence-quote{margin:0;font-size:12px;line-height:19px;color:var(--el-text-color-regular)}
 .judge-evidence-meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:6px;font-size:11px;color:var(--el-text-color-secondary)}

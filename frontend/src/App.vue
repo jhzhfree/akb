@@ -4,12 +4,12 @@
 <div v-if="!authReady" class="flex h-screen items-center justify-center text-[13px] text-ink-500">
   正在进入工作台…
 </div>
-<LoginView v-else-if="needLogin" :hint="loginHint" :mode="loginMode" @switch-mode="setLoginMode" @success="onLogin"/>
+<LoginView v-else-if="needLogin" :hint="loginHint" @success="onLogin"/>
 <div v-else class="kos-shell">
 <AppHeader :base-name="activeBase?.name" :visibility="visibilityLabel(activeBase?.visibility)"
+  :show-base-switch="active==='home'"
   v-model:keyword="globalKeyword" :avatar="avatarText" :display-name="me?.user?.displayName||me?.user?.username"
   :role-title="roleTitle" :logged-in="!!me?.user" :role-accent="roleAccent"
-  :view-mode="adminView?'admin':'user'" :can-switch-view="canAdminView" @set-view="setViewMode"
   @switch-base="showBases=true" @search="globalSearch" @logout="doLogout"/>
 <div class="kos-body">
 <!-- 设计 §1 / §2.2：左侧只放业务一级入口，且不挂任何二级菜单；
@@ -22,10 +22,12 @@
   :avatar="avatarText" :role-accent="roleAccent" :can-system="canSystem"
   :actions="roleQuickActions" :logged-in="!!me?.user"
   :system-active="activeSection==='system'" :system-hint="systemHint"
+  :system-leaves="shell.tabs('system')" :system-leaf="active"
   :environment="environmentLabel" :version="APP_VERSION"
-  @enter="enterSection" @enter-system="enterSystem" @go="key=>goto(key)" @logout="doLogout"/>
+  @enter="enterSection" @enter-system="enterSystem" @go="key=>goto(key)" @logout="doLogout"
+  @manage-tokens="showPersonalAccessTokens=true"/>
 <main class="kos-main">
-  <div v-if="failure" class="mb-3 flex items-start gap-3 rounded-lg border px-4 py-3" style="background:var(--danger-bg);border-color:var(--danger)">
+  <div v-if="failure" role="alert" aria-live="assertive" class="mb-3 flex items-start gap-3 rounded-lg border px-4 py-3" style="background:var(--danger-bg);border-color:var(--danger)">
     <span class="text-[13px] leading-5 text-[color:var(--danger)]">⚠</span>
     <div class="min-w-0 flex-1">
       <b class="text-[12px] text-[color:var(--danger)]">操作失败</b>
@@ -34,21 +36,26 @@
     <button class="text-[12px] text-[color:var(--danger)] hover:text-[color:var(--danger)]" @click="failure=''">✕</button>
   </div>
   <!-- 主页面顶部的当前知识库栏：所有右侧主页面统一在最上方显示「当前知识库 + 环境 + 索引状态」，
-       不再只限于需要知识库上下文的页面——停在哪个页面都能看到、也能一键切换知识库。 -->
+       不再只限于需要知识库上下文的页面——停在哪个页面都能看到、也能一键切换知识库。
+       例外是「知识仪表盘」：它是跨知识库的视角，页面本身就把可见的知识库全列了出来，
+       顶部再挂一个"当前空间"既重复又会让人以为下面的数据只是这一个库的。 -->
   <SpaceContextBar
+    v-if="active!=='home'"
     :base="activeBase" :environment="environmentLabel" :index="indexState" :loading="contextLoading"
     @switch="showBases=true" @refresh="loadSpaceContext"/>
 
   <!-- 角色信息（角色名 / 职责说明 / 常用入口）收在侧栏底部用户块里，点用户名展开查看与操作，
        主页面顶部不再叠加横幅，把首屏留给页面自己的内容。 -->
 
-  <!-- 一级入口条：进入「知识概览」后由页面顶部横向切换首页 / 工作台 / 资产浏览 / 版本 / 质量。
+  <!-- 一级入口条：进入「知识概览」后由页面顶部横向切换
+       知识仪表盘 / 知识库工作台 / 知识资产 / 知识版本 / 知识质量。
        统一放在主内容最上方，页面内部的欢迎区与标题都排在它下面，避免入口条随内容沉到下方。 -->
   <ModuleTabs
     v-if="activeSection==='workbench'" label="知识概览" :leaves="shell.tabs('workbench')" :active="active"
     @select="selectKey"/>
 
-  <!-- 首页：登录后的主页面（原型 dashboard）——数据总览、最近访问的知识库。 -->
+  <!-- 知识仪表盘：登录后的主页面（原型 dashboard）——数据总览 + 可访问的知识库。
+       这一页是跨库视角，不放「当前空间」栏（见上方 SpaceContextBar 的 v-if）。 -->
   <HomeDashboard
     v-if="active==='home'"
     :bases="bases" :base-stats="baseStats" :recent-ids="recentIds"
@@ -58,6 +65,7 @@
   <!-- 设计 §1：五个一级页面各自内部用 Tab 组织能力，App 只负责选择模块页面。 -->
   <WorkbenchPage
     v-if="activeSection==='workbench'"
+    :key="knowledgeBaseId"
     :active="active" :knowledge-base-id="knowledgeBaseId"
     :overview="overview" :capabilities="capabilities"
     :summary="dashboard" :lifecycle="lifecycle" :governance="governance"
@@ -66,6 +74,7 @@
 
   <GeneratePage
     v-else-if="activeSection==='create'"
+    :key="knowledgeBaseId"
     :active="active" :knowledge-base-id="knowledgeBaseId"
     :pending-reviews="pendingReviews" :conflicts="conflicts" :assessments="assessments"
     :adjudicating="adjudicating" :regenerating="regenerating"
@@ -84,28 +93,34 @@
 
   <SearchPage
     v-else-if="activeSection==='search'"
+    :key="knowledgeBaseId"
     :active="active" :knowledge-base-id="knowledgeBaseId"
     :default-query="activeBase?.defaultQuery||''"
     :query="q" @update:query="q=$event"
     :result="result" :asking="asking"
     :history="queryHistory" :history-loading="historyLoading"
     :graph-code="graphCode" @update:graph-code="graphCode=$event"
+    :graph-relation-type="graphRelationType" :graph-focus-node="graphFocusNode"
     :answer-format="answerFormat" @update:answer-format="answerFormat=$event"
-    @select="selectKey" @ask="ask" @refresh-history="loadQueryHistory"/>
+    :use-memory="useMemory" @update:use-memory="useMemory=$event"
+    @select="selectKey" @ask="ask" @refresh-history="loadQueryHistory"
+    @open-trace-center="openTraceCenter"/>
 
   <IntegrationPage
     v-else-if="activeSection==='integration'"
+    :key="knowledgeBaseId"
     :active="active" :knowledge-base-id="knowledgeBaseId" :bases="bases"
     @select="selectKey"/>
 
   <SystemPage
     v-else
+    :key="knowledgeBaseId"
     :active="active" :knowledge-base-id="knowledgeBaseId" :base-name="activeBase?.name||''"
     :bases="bases" :overview="overview"
     :acl-subjects="aclSubjects" :acl-roles="aclRoles" :acl-changes="aclChanges" :acl-audits="aclAudits"
     :change-total="changeTotal" :change-page="changePage" :change-size="changeSize"
     :audit-total="auditTotal" :audit-page="auditPage" :audit-size="auditSize"
-    :can-manage-users="!!me?.canManageUsers&&adminView"
+    :can-manage-users="!!me?.canManageUsers"
     @select="selectKey" @acl-change="changeAcl" @acl-log-page="p=>onAclLogPage(p.which,p.page,p.size)"
     @select-base="selectBase" @create-base="showBases=true" @refresh="loadOverview"/>
 
@@ -116,8 +131,9 @@
 <KnowledgeBaseDialog
   :visible="showBases" :bases="bases" :groups="groups" :active-id="knowledgeBaseId"
   :can-manage="canCreateBase" :current-user-id="me?.user?.id??null"
-  @close="showBases=false" @select="selectBase" @create="createBase" @update="updateBase"/>
-<TaskCenterDrawer v-model:visible="taskCenterVisible" :knowledge-base-id="knowledgeBaseId"
+  @close="showBases=false" @select="selectBase" @create="createBase" @update="updateBase" @refresh="loadBases"/>
+<PersonalAccessTokenDialog v-model:visible="showPersonalAccessTokens"/>
+<TaskCenterDrawer v-model:visible="taskCenterVisible" :key="knowledgeBaseId" :knowledge-base-id="knowledgeBaseId"
   @navigate="navigate" @open-run="openRun"/>
 <KnowledgeDetailWorkspace
     :visible="detailVisible"
@@ -161,6 +177,7 @@ import TaskCenterDrawer from './components/TaskCenterDrawer.vue'
 import SpaceContextBar from'./components/SpaceContextBar.vue';
 import AppHeader from './components/AppHeader.vue'
 import AppSidebar from './components/AppSidebar.vue'
+import PersonalAccessTokenDialog from './components/PersonalAccessTokenDialog.vue'
 /** 主内容底部：版本与授权信息统一显示区 */
 import AppFooter from './components/AppFooter.vue'
 import KnowledgeBaseDialog from './components/KnowledgeBaseDialog.vue'
@@ -180,7 +197,7 @@ import SearchPage from './components/SearchPage.vue'
 import IntegrationPage from './components/IntegrationPage.vue'
 import SystemPage from './components/SystemPage.vue'
 import { KOS_SHELL } from './shell'
-import type { KosShell, RegenerationProgress } from './shell'
+import type { GraphSeed, KosShell, RegenerationProgress } from './shell'
 import {
   createKnowledgeBase, updateKnowledgeBase, getKnowledgeBases, getOverview, getSources, getDocuments,
   getPendingReviews, getOpenConflicts, getCapabilities, getAssessments,
@@ -209,6 +226,7 @@ import {
 } from './api/auth'
 import { visibilityLabel } from './types'
 import { errorMessage } from './utils/feedback'
+import { createRequestGate } from './utils/request-gate.mjs'
 /**
  * 当前视图：取 IA 二级入口 key（见 navigation.ts），旧的 tab 值会自动归一化。
  * 初值留空——登录前拿不到角色权限，不能沿用上次会话的页面（可能是当前角色无权访问的页面），
@@ -216,7 +234,10 @@ import { errorMessage } from './utils/feedback'
  */
 const active=ref<string>('')
 const knowledgeBaseId=ref(Number(localStorage.getItem('llmkb.kbId')||1));
+/** 页面数据按知识库隔离；同一数据域只允许最后一次请求提交结果。 */
+const requestGate=createRequestGate()
 const showBases=ref(false);
+const showPersonalAccessTokens=ref(false)
 const bases=ref<KnowledgeBase[]>([])
 const file=ref<File|null>(null);
 const authority=ref(.85);
@@ -247,14 +268,20 @@ const evidenceDetail=ref<EvidenceDetail|null>(null), evidenceVisible=ref(false),
 const detailVisible=ref(false), detailLoading=ref(false), detailMode=ref<'CARD'|'CLAIM'|'CHUNK'>('CARD')
 const detailCode=ref(''), knowledgeDetail=ref<KnowledgeObjectDetail|null>(null)
 const capabilities=ref<Capabilities|null>(null),
-    q=ref('知识为什么需要裁决？'),
+    /** 输入框初值留空：真正的问题由当前知识库的「默认问题」回填（见下方 watch）。
+        在这里写死一句话，切到别的库时还会留着上一句，问出来的内容与这个库无关。 */
+    q=ref(''),
     result=ref<QueryResult|null>(null),
-    graphCode=ref('')
+    graphCode=ref(''),
+    /** 图谱的附加查询条件：关系类型收敛边、聚焦节点指定看哪个节点，随 openGraph 一起下发。 */
+    graphRelationType=ref(''), graphFocusNode=ref('')
 /** 问答的返回格式：默认 / markdown / 纯文本 / html，随提问一起提交。
     默认取 markdown（服务端规范化后的正文 + 引用原文章节），与嵌入组件 public/embed/kos-chat.js
     的默认 answerFormat 保持一致 —— 两边取不同格式时，同一个问题会拿到两份不同的文本，
     排版再怎么对齐也还是「不一样」。 */
 const answerFormat=ref<AnswerFormat>('markdown')
+/** 是否把当前登录用户的记忆并入生成上下文。默认关：记忆会改变答案的侧重，不该悄悄生效。 */
+const useMemory=ref(false)
 const runs=ref<IngestionRun[]>([]),
     runDetail=ref<IngestionRunDetail|null>(null),
     selectedRunId=ref<number|null>(null)
@@ -296,6 +323,12 @@ const uploadReset=ref(0)
 /** 最近一次操作失败信息：错误需要在页面上停留可见，而不是一闪而过的 toast。 */
 const failure=ref('')
 const activeBase=computed(()=>bases.value.find(v=>v.id===knowledgeBaseId.value))
+/** 知识库的「默认问题」是建库时配好的示例问句，进了检索页就该直接躺在输入框里。
+    只把它当 placeholder 等于没用：用户看到的是一行提示，真正发出去的还是另一次输入。
+    切换知识库时上下文变了，一并换掉；该库没配就清空，不留着上一句误导人。 */
+watch([knowledgeBaseId,()=>activeBase.value?.defaultQuery||''],([,text])=>{
+  q.value=text
+},{immediate:true})
 /** 顶部上下文条：环境一次加载即可；索引状态随知识库与刷新动作更新。 */
 const environment=ref<Record<string,unknown>|null>(null)
 const environmentLabel=computed(()=>{
@@ -321,13 +354,16 @@ async function loadEnvironment(){
 }
 /** 索引状态：漂移来自一致性检测，积压与死信来自 Outbox 统计，任一缺失都不阻塞页面。 */
 async function loadSpaceContext(){
+  const baseId=knowledgeBaseId.value
+  const request=requestGate.begin('space-context',baseId)
   contextLoading.value=true
   indexState.value={...indexState.value,loading:true}
   try{
     const [stats,drift]=await Promise.all([
-      getOutboxStats(knowledgeBaseId.value).catch(()=>null),
-      getIndexDrift(knowledgeBaseId.value).catch(()=>null),
+      getOutboxStats(baseId).catch(()=>null),
+      getIndexDrift(baseId).catch(()=>null),
     ])
+    if(!requestGate.isCurrent(request,knowledgeBaseId.value))return
     const s=stats?unwrap(stats,{} as OutboxStats):{}
     const d=drift?unwrap(drift,{} as DriftResult):{}
     indexState.value={
@@ -337,8 +373,10 @@ async function loadSpaceContext(){
       loading:false,
     }
   }finally{
-    contextLoading.value=false
-    indexState.value={...indexState.value,loading:false}
+    if(requestGate.isCurrent(request,knowledgeBaseId.value)){
+      contextLoading.value=false
+      indexState.value={...indexState.value,loading:false}
+    }
   }
 }
 /** 登录态：后端关闭认证或允许匿名访问时 me.user 为 null，页面照常可用。 */
@@ -351,19 +389,6 @@ const loginHint=computed(()=>{
   if(authStatus.value&&!authStatus.value.initialized)return '系统尚未创建管理员账号：请查看后端启动日志中的初始密码'
   return '登录后可访问自己创建、所属用户组与公开的知识库'
 })
-/**
- * 登录入口：user 普通用户登录页 / admin 管理员控制台登录页。
- * 默认普通用户；访问 #/admin 直达管理员入口，选过一次后记住，避免每次都要再点一次切换。
- */
-const loginMode=ref<'user'|'admin'>(initialLoginMode())
-function initialLoginMode():'user'|'admin'{
-  if(typeof location!=='undefined'&&location.hash==='#/admin')return 'admin'
-  return localStorage.getItem('kos.loginMode')==='admin'?'admin':'user'
-}
-function setLoginMode(mode:'user'|'admin'){
-  loginMode.value=mode
-  try{localStorage.setItem('kos.loginMode',mode)}catch{/* 隐私模式下记不住，本次会话内仍生效 */}
-}
 /** 各知识库的概览统计：主页面的汇总数字按库聚合，拉取失败的库按 0 计入。 */
 const baseStats=ref<Record<number,Overview>>({})
 const baseStatsLoading=ref(false)
@@ -417,41 +442,26 @@ const can=(code:string)=>hasPermission(me.value?.permissions,code)
  */
 const role=computed(()=>me.value?.user?.role)
 /**
- * 顶栏视图切换：管理员登录即管理视图，可一键切到用户视图核对普通成员看到的界面；
- * 普通账号固定用户视图（顶栏仍显示当前视图，但不可切换）。选择记在本地，刷新后保持。
+ * 角色可见菜单：后端按「系统配置 · 角色菜单」的配置下发，是菜单裁剪的权威来源，
+ * 取代原先的「用户视图 / 管理视图」二值切换——每个角色看到的就是自己被授权的菜单。
+ * 未下发（老会话 / 未登录）时为 null，回落到内置的 adminOnly + 权限码规则，避免白屏。
  */
-type ViewMode='user'|'admin'
-const viewMode=ref<ViewMode>(readViewMode())
-function readViewMode():ViewMode{
-  try{return localStorage.getItem('kos.viewMode')==='user'?'user':'admin'}catch{return 'admin'}
-}
-/** 只有管理员角色才有管理视图可切；普通账号永远停在用户视图。 */
-const canAdminView=computed(()=>isAdminView(role.value))
-const adminView=computed(()=>canAdminView.value&&viewMode.value==='admin')
-/**
- * 导航裁剪用的「有效角色」：管理视图按真实角色渲染完整入口，
- * 用户视图按普通成员渲染（adminOnly 的运维/测评入口全部收起）。
- */
-const navRole=computed(()=>adminView.value?(role.value||'ADMIN'):'KNOWLEDGE_VIEWER')
-function setViewMode(mode:ViewMode){
-  if(!canAdminView.value||viewMode.value===mode)return
-  viewMode.value=mode
-  try{localStorage.setItem('kos.viewMode',mode)}catch{/* 隐私模式记不住，本次会话内仍生效 */}
-  // 切到用户视图后当前页可能是管理员专属入口：回落到当前模块的默认页，避免停在无权页面。
-  const current=locate(active.value)
-  if(current&&!canLeaf(current.leaf))
-    active.value=defaultLeafOf(current.section,can,navRole.value).key
-}
+const menuKeys=computed(()=>{
+  const menu=me.value?.menu
+  return menu&&menu.length?new Set(menu):null
+})
+/** 某个菜单项对当前角色是否可见：页面区块与快捷入口的裁剪都用它。 */
+const menuHas=(key:string)=>!!menuKeys.value?.has(key)
 /**
  * 一级导航：IA 的业务模块，二级入口全部下沉到模块页面内部的 Tab。
  * 左侧按业务域分组展示：工作台（知识概览）/ 知识库（知识生成、知识检索）/ 系统集成（接口服务）。
  * 「系统配置」不再作为业务一级入口，改由侧栏底部的设置图标进入（低频平台配置不占业务导航）。
  */
-const navGroups=computed(()=>visibleGroups(can,role.value))
+const navGroups=computed(()=>visibleGroups(can,role.value,menuKeys.value))
 /** 系统配置模块本身：只在底部工具区使用，是否展示由该模块内是否有可见 Tab 决定。 */
 const systemSection=NAV_SECTIONS.find(section=>section.key==='system')
 /** 无任何系统配置权限时不展示设置入口，避免点进去处处 403。 */
-const canSystem=computed(()=>!!systemSection&&visibleLeaves(systemSection,can,navRole.value).length>0)
+const canSystem=computed(()=>!!systemSection&&visibleLeaves(systemSection,can,role.value,menuKeys.value).length>0)
 const activeLocation=computed(()=>locate(active.value))
 const activeSection=computed(()=>activeLocation.value?.section.key||'workbench')
 /** 一级菜单收起二级后，把该模块内所有待处理计数汇总到一级入口上。 */
@@ -463,18 +473,18 @@ function sectionBadge(section:NavSection):string{
   }
   return total?String(total):''
 }
-/** 模块页内 Tab：按角色与权限裁剪，避免普通账号看到运维入口与无权操作的入口。 */
+/** 模块页内 Tab：按角色的可见菜单裁剪，避免普通账号看到运维入口与无权操作的入口。 */
 function leavesOf(section:NavSection){
-  return visibleLeaves(section,can,navRole.value)
+  return visibleLeaves(section,can,role.value,menuKeys.value)
 }
 /** 进入一级模块：落到该角色可见的第一个 Tab（普通成员进知识生成即到文档导入）。 */
 function enterSection(section:NavSection){
-  active.value=defaultLeafOf(section,can,navRole.value).key
+  active.value=defaultLeafOf(section,can,role.value,menuKeys.value).key
 }
-/** 点击侧栏底部设置图标：进入系统配置的默认页（按权限取第一个可见 Tab）。 */
+/** 点击侧栏底部设置图标：进入系统配置的默认页（按可见菜单取第一个 Tab）。 */
 function enterSystem(){
   if(!systemSection)return
-  goto(defaultLeafOf(systemSection,can,navRole.value).key)
+  goto(defaultLeafOf(systemSection,can,role.value,menuKeys.value).key)
 }
 /** 模块页面回传的视图 key：规划中与无权访问的入口不进入，避免落到未实现页面。 */
 function selectKey(key:string){
@@ -484,8 +494,10 @@ function selectKey(key:string){
   active.value=key
 }
 function canLeaf(leaf:NavLeaf){
-  if(leaf.adminOnly&&!adminView.value)return false
-  return !leaf.permission||can(leaf.permission)
+  // 角色菜单配置优先：菜单里没有的入口一律不可达（原先靠「是否管理视图」判断）。
+  const menu=menuKeys.value
+  if(menu)return menu.has(leaf.key)
+  return (!leaf.adminOnly||isAdminView(role.value))&&(!leaf.permission||can(leaf.permission))
 }
 /** 页面内的快捷跳转（KPI 下钻、治理待办、质量页）先用它裁剪，无权的目标置灰而不是点了才报错。 */
 function canNavigate(key:string){
@@ -519,7 +531,8 @@ const roleQuickActions=computed(()=>{
   /** 检索评测只在管理视图开放，用户视图下换成同域可用的知识检索，不放一个永远点不动的入口。 */
   else if(r==='KNOWLEDGE_AUDITOR'){
     push('create.judgment','知识裁决')
-    push(adminView.value?'search.benchmark':'search.query',adminView.value?'检索评测':'知识检索')
+    push(menuHas('search.benchmark')?'search.benchmark':'search.query',
+      menuHas('search.benchmark')?'检索评测':'知识检索')
   }
   else{push('workbench.assets','资产浏览');push('search.query','知识检索')}
   return Actions
@@ -652,30 +665,38 @@ async function changeAcl(p:{
     await loadAcl()
   }catch(e){err(e)}
 }
-async function loadOverview(){const[o,c]=await Promise.allSettled([getOverview(knowledgeBaseId.value),getCapabilities()]);
+async function loadOverview(){
+const baseId=knowledgeBaseId.value,request=requestGate.begin('overview',baseId)
+const[o,c]=await Promise.allSettled([getOverview(baseId),getCapabilities()]);
+if(!requestGate.isCurrent(request,knowledgeBaseId.value))return
 if(o.status==='fulfilled')overview.value=unwrap(o.value,overview.value);
 if(c.status==='fulfilled')capabilities.value=unwrap(c.value,null)}
 /** 工作台聚合：三块数据相互独立，任一失败只影响对应卡片，不阻塞整页。 */
 async function loadDashboard(){
+  const baseId=knowledgeBaseId.value,request=requestGate.begin('dashboard',baseId)
   const[s,l,g]=await Promise.allSettled([
-    getDashboardSummary(knowledgeBaseId.value),
-    getDashboardLifecycle(knowledgeBaseId.value),
-    getDashboardGovernance(knowledgeBaseId.value),
+    getDashboardSummary(baseId),
+    getDashboardLifecycle(baseId),
+    getDashboardGovernance(baseId),
   ]);
+if(!requestGate.isCurrent(request,knowledgeBaseId.value))return
 if(s.status==='fulfilled')dashboard.value=unwrap(s.value,null as DashboardSummary|null);
 if(l.status==='fulfilled')lifecycle.value=unwrap(l.value,null as DashboardLifecycle|null);
 if(g.status==='fulfilled')governance.value=unwrap(g.value,null as DashboardGovernance|null)}
 /** 任务列表：顶栏红点需要失败任务数，因此登录后即加载一次。 */
 async function loadTasks(){
-  try{runs.value=unwrap(await getIngestionRuns(knowledgeBaseId.value),runs.value)}catch{/* 任务列表失败不影响主流程 */}}
-async function loadData(){const r=await Promise.allSettled([getSources(knowledgeBaseId.value),
-    getDocuments(knowledgeBaseId.value),
-    getIngestionRuns(knowledgeBaseId.value)]);
+  const baseId=knowledgeBaseId.value,request=requestGate.begin('tasks',baseId)
+  try{const result=await getIngestionRuns(baseId);if(requestGate.isCurrent(request,knowledgeBaseId.value))runs.value=unwrap(result,runs.value)}catch{/* 任务列表失败不影响主流程 */}}
+async function loadData(){
+const baseId=knowledgeBaseId.value,request=requestGate.begin('resources',baseId)
+const runsRequest=requestGate.begin('tasks',baseId)
+const r=await Promise.allSettled([getSources(baseId),getDocuments(baseId),getIngestionRuns(baseId)]);
+if(!requestGate.isCurrent(request,knowledgeBaseId.value))return
 if(r[0].status==='fulfilled')sources.value=unwrap(r[0].value,
     []);
 if(r[1].status==='fulfilled')documents.value=unwrap(r[1].value,
     []);
-if(r[2].status==='fulfilled'){runs.value=unwrap(r[2].value,[]);
+if(requestGate.isCurrent(runsRequest,knowledgeBaseId.value)&&r[2].status==='fulfilled'){runs.value=unwrap(r[2].value,[]);
 if(runs.value.length&&!selectedRunId.value)await selectRun(runs.value[0].id)}
 void resumeBatch()}
 /**
@@ -684,15 +705,24 @@ void resumeBatch()}
  */
 async function resumeBatch(){
   if(batchStatus.value||batchTimer!==undefined)return
+  const baseId=knowledgeBaseId.value,request=requestGate.begin('resume-batch',baseId)
   try{
-    const running=unwrap(await listBatches(knowledgeBaseId.value,5),[]).find(item=>item.status==='RUNNING')
+    const response=await listBatches(baseId,5)
+    if(!requestGate.isCurrent(request,knowledgeBaseId.value))return
+    const running=unwrap(response,[]).find(item=>item.status==='RUNNING')
     if(!running)return
     batchStatus.value=running
     startBatchWatch()
   }catch{/* 恢复监视只是增强：拿不到批次回归普通使用，不该弹错打扰 */}
 }
-async function selectRun(id:number){selectedRunId.value=id;
-try{runDetail.value=unwrap(await getIngestionRun(id),null)}catch(e){err(e)}}
+async function selectRun(id:number){
+selectedRunId.value=id
+const request=requestGate.begin('run-detail',knowledgeBaseId.value)
+try{
+  const detail=await getIngestionRun(id)
+  if(requestGate.isCurrent(request,knowledgeBaseId.value)&&selectedRunId.value===id)
+    runDetail.value=unwrap(detail,null)
+}catch(e){if(requestGate.isCurrent(request,knowledgeBaseId.value))err(e)}}
 /** 文档重跑结束后：状态、Chunk revision 与运行日志都已变化，一并刷新。 */
 async function reloadAfterRetry(){try{await Promise.all([loadData(),loadOverview()])}catch(e){err(e,'刷新失败')}}
 /** 拉取最新一次运行的阶段与事件；基线之前的运行属于历史，不参与跟踪。 */
@@ -738,10 +768,11 @@ function resetPreview(){previewId.value=null;
 preview.value=null;
 previewError.value=''}
 async function loadReview(){
+const baseId=knowledgeBaseId.value,request=requestGate.begin('reviews',baseId)
 const r=await Promise.allSettled([
-  getPendingReviews(knowledgeBaseId.value), getOpenConflicts(knowledgeBaseId.value),
-  getAssessments(knowledgeBaseId.value),
+  getPendingReviews(baseId), getOpenConflicts(baseId), getAssessments(baseId),
 ]);
+if(!requestGate.isCurrent(request,knowledgeBaseId.value))return
 if(r[0].status==='fulfilled')pendingReviews.value=unwrap(r[0].value,[]);
 if(r[1].status==='fulfilled')conflicts.value=unwrap(r[1].value,[]);
 if(r[2].status==='fulfilled')assessments.value=unwrap(r[2].value,[])}
@@ -842,9 +873,15 @@ async function retryBatch(code:string){
     startBatchWatch()
   }catch(e){err(e,'重跑失败文件失败')}
 }
-async function ask(){if(!q.value.trim())return;
-asking.value=true;
-try{result.value=unwrap(await queryKnowledge(knowledgeBaseId.value,q.value,[],answerFormat.value),null);await loadQueryHistory()}catch(e){err(e)}finally{asking.value=false}}
+async function ask(){
+  if(!q.value.trim())return
+  asking.value=true
+  try{
+    result.value=unwrap(await queryKnowledge(knowledgeBaseId.value,q.value,[],answerFormat.value,useMemory.value),null)
+    await loadQueryHistory()
+  }catch(e){err(e)}
+  finally{asking.value=false}
+}
 async function openEvidence(evidenceCode:string){
 evidenceVisible.value=true;evidenceLoading.value=true
 try{evidenceDetail.value=unwrap(await getEvidenceDetail(knowledgeBaseId.value,evidenceCode),null)}
@@ -863,9 +900,23 @@ if((type==='CARD'||type==='CLAIM'||type==='CHUNK')&&code){
 ElMessage.info('该引用暂未返回证据/对象定位标识')
 }
 async function loadQueryHistory(){
+const baseId=knowledgeBaseId.value,request=requestGate.begin('query-history',baseId)
 historyLoading.value=true
-try{queryHistory.value=unwrap(await getQueryHistory(knowledgeBaseId.value),[])}catch(e){err(e)}
-finally{historyLoading.value=false}}
+try{
+  // 问答面板只摆最近 5 条，完整记录去「检索链路追踪」翻页看
+  const response=await getQueryHistory(baseId,1,5)
+  if(!requestGate.isCurrent(request,knowledgeBaseId.value))return
+  const page=unwrap(response,{items:[],total:0,page:1,pageSize:5})
+  queryHistory.value=page.items||[]
+}catch(e){if(requestGate.isCurrent(request,knowledgeBaseId.value))err(e)}
+finally{if(requestGate.isCurrent(request,knowledgeBaseId.value))historyLoading.value=false}}
+/** 历史面板的「更多」：切到检索链路追踪。没有该页权限时给一句明确提示，
+ *  而不是静默不跳——点了没反应比说清楚更让人困惑。 */
+function openTraceCenter(){
+  const leaf=locate('search.trace')?.leaf
+  if(!leaf||!canLeaf(leaf)){ElMessage.info('检索链路追踪需要管理员权限');return}
+  active.value='search.trace'
+}
 async function openTrace(qid:string){traceVisible.value=true;traceLoading.value=true;try{
 queryTrace.value=unwrap(await getTrace(qid),null)}catch(e){err(e)}finally{traceLoading.value=false}}
 /** 调用日志的 traceId 由网关下发，落在调用审计里；它和问答链路的 queryId 是两套 id，
@@ -989,8 +1040,15 @@ try{await adjudicateConflict(id,decision,comment);
 ElMessage.success('冲突裁决已提交');
 selectedConflictId.value=null;conflictDetail.value=null;
 await Promise.all([loadReview(),loadOverview()])}catch(e){err(e)}}
-/** 打开图谱：V2.1 基线变更②——知识图谱归入知识检索，起点编码写入 graphCode 后由图谱面板加载邻域。 */
-function openGraph(code:string){graphCode.value=code;
+/**
+ * 打开图谱：V2.1 基线变更②——知识图谱归入知识检索，起点编码写入 graphCode 后由图谱面板加载邻域。
+ * 带 seed 时一并下发关系类型与聚焦节点：从某条关系进来，看到的就是这条关系本身，
+ * 而不是起点的整片邻域。只传 code 的调用（卡片 / 断言的「查看图谱」）行为不变。
+ */
+function openGraph(code:string,seed?:GraphSeed){
+graphCode.value=code
+graphRelationType.value=seed?.relationType||''
+graphFocusNode.value=seed?.focus||''
 active.value='search.graph'}
 /** 用户组列表：知识库可见范围选择「用户组」时需要，非管理员也加载（创建者可选自己所在组）。 */
 async function loadGroups(){
@@ -1015,9 +1073,6 @@ async function onLogin(){
   try{me.value=unwrap(await getMe(),null)}catch(e){err(e)}
   if(!me.value?.user)return
   await loadGroups()
-  // 从管理员入口登录的账号如果不是管理员，说明走错了入口：仍允许登录，但明确提示。
-  if(loginMode.value==='admin'&&me.value.user.role!=='ADMIN')
-    ElMessage.warning('该账号不是平台管理员，已进入普通用户视图')
   // 拿到角色权限后再决定落地页，登录前不能沿用旧的会话位置。
   resolveInitialView()
   await initialLoad()
@@ -1033,8 +1088,7 @@ async function doLogout(){
  */
 const shell:KosShell={
   navigate, openAssets, openGraph, openRun, openTrace, openCallTrace, openDetail, openEvidence, openCitation,
-  can, canNavigate, tabs:key=>leavesOfSection(key,can,navRole.value),
-  adminView:()=>adminView.value,
+  can, canNavigate, menuHas, tabs:key=>leavesOfSection(key,can,role.value,menuKeys.value),
   upload, pick, remove,
   uploadFiles:files=>{void uploadFiles(files)},
   cancelBatch:code=>{void cancelBatch(code)},
@@ -1073,12 +1127,26 @@ localStorage.setItem('kos.activeView',v);
 void loadSpaceContext();
 void loadActive()});
 watch(knowledgeBaseId,
-    v=>{localStorage.setItem('llmkb.kbId',String(v));
+    v=>{requestGate.invalidate();
+localStorage.setItem('llmkb.kbId',String(v));
 auditPage.value=1;changePage.value=1;
+// 清除旧库列表和摘要，避免新库页面短暂展示之前的知识库数据。
+sources.value=[];documents.value=[];pendingReviews.value=[];conflicts.value=[];assessments.value=[];
+runs.value=[];queryHistory.value=[];historyLoading.value=false;
+overview.value={knowledgeBaseId:v,sourceCount:0,documentCount:0,chunkCount:0,cardCount:0,effectiveCardCount:0,claimCount:0,pendingReviewCount:0,openConflictCount:0,assessmentCount:0};
+dashboard.value=null;lifecycle.value=null;governance.value=null;
+indexState.value={drift:0,pending:0,dead:0,loading:true};contextLoading.value=true;
 void loadDashboard();
 void loadTasks();
 result.value=null;
-graphCode.value='';
+// 浮层里装的是上一个库的对象详情 / 证据 / 调用链，换库后它们指向的东西已经不存在了。
+// 继续展示等于把上一个库的内容当成新库的，所以一并关掉清空。
+detailVisible.value=false;knowledgeDetail.value=null;detailCode.value='';
+evidenceVisible.value=false;evidenceDetail.value=null;
+traceVisible.value=false;queryTrace.value=null;
+apiCallVisible.value=false;apiCallDetail.value=null;
+// 换库后旧库的图谱起点连同附加查询条件一起失效，不清会带着上一个库的条件去查新库。
+graphCode.value='';graphRelationType.value='';graphFocusNode.value='';
 runDetail.value=null;
 selectedRunId.value=null;
 resetPreview();

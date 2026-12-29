@@ -12,8 +12,13 @@ from typing import Any
 
 import numpy as np
 
+from app.core.contracts import GenerationMismatchError
+import logging
+
+logger = logging.getLogger(__name__)
+
 from app.core.config import settings
-from app.core.contracts import RETRIEVABLE_STATUSES
+from app.core.contracts import retrievable_statuses, statusless_objects_retrievable
 from app.services.embedding import get_embedding_provider
 from app.services.graph_provider import get_graph_provider
 from app.services.retrieval.external import get_elasticsearch_provider, get_milvus_provider
@@ -39,7 +44,10 @@ def toks(text: str) -> list[str]:
 def allowed(doc: dict[str, Any], tags: Iterable[str] | None) -> bool:
     """Evaluate publication-state and ACL visibility before local Top-K selection."""
     status = doc.get("status")
-    if status and str(status).upper() not in RETRIEVABLE_STATUSES:
+    if status is None or not str(status).strip():
+        if not statusless_objects_retrievable():
+            return False
+    elif str(status).upper() not in retrievable_statuses():
         return False
     required = doc.get("permission_tags") or []
     if not required:
@@ -250,8 +258,20 @@ class HybridRetriever:
             except Exception:
                 if settings.retrieval_external_required:
                     raise
-        if len(external_generations) > 1 or (external_generations and external_missing_generation):
-            raise RuntimeError("CROSS_ENGINE_GENERATION_MISMATCH")
+        if len(external_generations) > 1:
+            # 两个不同的世代号，那是真的把新旧两代数据混在一起了，必须拒绝。
+            raise GenerationMismatchError(list(external_generations))
+        if external_generations and external_missing_generation:
+            # 只有一路带着世代号，其余没带。没带不等于不一致：多半是那个引擎还没写入
+            # 世代标记（清空重建后常见），也可能是共享索引里残留着没打标记的旧文档。
+            # 判成冲突的话库会永久不可用——能清的数据都清掉了，剩下的恰恰是清不掉的
+            # 那部分，没有任何操作能从这种状态里恢复。所以记录后代为放行。
+            logger.warning(
+                "kb=%s generation %s but some hits carry no generation id; "
+                "untagged hits may come from an older build",
+                kb,
+                sorted(external_generations),
+            )
 
         diagnostics = {
             "channelLatencyMs": channel_latency_ms,

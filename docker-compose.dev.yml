@@ -161,7 +161,10 @@ services:
   # ---------------------------------------------------------------- Backend
   backend:
     profiles: ["app"]
-    build: ./backend
+    # 上下文必须是仓库根：后端镜像要带上 contracts/（判定规则真源，见 IntranetAddressRules）
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
     container_name: kos-dev-backend
     restart: unless-stopped
     env_file:
@@ -175,6 +178,16 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       AI_SERVICE_BASE_URL: http://ai-service:12000
       TZ: Asia/Shanghai
+      # dev 放行本机明文：控制台、AKB、平台常在同一台机器上联调，而 loopback 生产默认关闭
+      # （WORKLOAD_ALLOW_LOOPBACK_HTTP:false）。写在这里是省掉每人改自己 .env.dev 的一步，
+      # 生产配置不受影响。内网 HTTP 由 WORKLOAD_ALLOW_INTRANET_HTTP 管，默认已是 true。
+      WORKLOAD_ALLOW_LOOPBACK_HTTP: "true"
+      # 默认配置目录：直接挂仓库里的那份，改完 docker restart 即生效，不用重打镜像。
+      KNOWLEDGE_CONFIG_DIR: /app/config
+    volumes:
+      # 只读挂进容器：文件就在仓库里（backend/src/main/resources/defaults），
+      # 想让容器写请改成可写挂载，或改用命名卷。
+      - ./backend/src/main/resources/defaults:/app/config:ro
     ports:
       - "8080:8080"
     networks:

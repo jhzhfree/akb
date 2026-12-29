@@ -2,14 +2,14 @@
   <section class="kb-page">
     <header class="kb-section-head">
       <div>
-        <div class="kb-eyebrow">知识空间</div>
-        <h1 class="kb-title mt-1">知识库</h1>
+        <div class="kb-eyebrow">系统配置</div>
+        <h1 class="kb-title mt-1">知识空间</h1>
         <p class="kb-muted mt-1">
           知识空间是权限与检索的最小边界：数据源、文档、知识对象与索引都归属于某个知识库。
         </p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <button class="kb-btn-primary" @click="emit('create')">新建知识库</button>
+        <el-button size="small" type="primary" @click="emit('create')">新建知识库</el-button>
       </div>
     </header>
 
@@ -38,7 +38,9 @@
             <div
               v-for="base in bases" :key="base.id"
               class="rounded-lg border p-3 transition"
-              :class="base.id === activeId ? 'border-[color:var(--accent-text)] bg-[color:var(--accent-bg)]' : 'border-[color:var(--line-d)] bg-[color:var(--bg-raised)] hover:border-[color:var(--line-soft)]'">
+              :class="base.id === activeId
+                ? 'border-[color:var(--accent-text)] bg-[color:var(--accent-bg)]'
+                : 'border-[color:var(--line-d)] bg-[color:var(--bg-raised)] hover:border-[color:var(--line-soft)]'">
               <div class="flex items-start justify-between gap-2">
                 <b class="truncate text-sm">{{ base.name }}</b>
                 <span class="kb-badge shrink-0" :class="visibilityClass(base.visibility)">
@@ -47,18 +49,19 @@
               </div>
               <p class="kb-muted mt-1 line-clamp-2 min-h-[32px]">{{ base.description || '暂无描述' }}</p>
               <div class="kb-muted mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                <span>编码 {{ base.baseCode }}</span>
+                <span>知识库ID {{ base.baseCode }}</span>
                 <span v-if="base.ownerGroupName">用户组 {{ base.ownerGroupName }}</span>
                 <span v-else-if="base.createdByName">创建人 {{ base.createdByName }}</span>
                 <span v-if="base.createdTime">{{ base.createdTime }}</span>
               </div>
               <div class="mt-3 flex items-center justify-between">
                 <span class="kb-muted">状态 {{ base.status || '—' }}</span>
-                <button
-                  class="kb-btn-outline text-[12px]" :disabled="base.id === activeId"
+                <!-- 与「存储与索引 · 蓝绿索引版本」一致：size=small + plain -->
+                <el-button
+                  size="small" plain :disabled="base.id === activeId"
                   @click="emit('select', base.id)">
                   {{ base.id === activeId ? '当前空间' : '进入' }}
-                </button>
+                </el-button>
               </div>
             </div>
           </div>

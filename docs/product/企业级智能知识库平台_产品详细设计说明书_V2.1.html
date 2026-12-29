@@ -1,0 +1,567 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>企业级智能知识库平台 产品详细设计说明书 V2.1</title><style>
+:root{--navy:#3a3ab3;--blue:#4748e0;--cyan:#0b8ea8;--green:#0c8c72;--orange:#d97706;--purple:#6d4bc3;--ink:#1f2937;--muted:#64748b;--line:#dcdcff;--bg:#f4f8fc;--card:#fff}
+*{box-sizing:border-box} html{scroll-behavior:smooth} body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.75 "Microsoft YaHei","PingFang SC",Arial,sans-serif}
+.page{max-width:1260px;margin:auto;background:#fff;min-height:100vh;box-shadow:0 10px 36px #3a3ab314}
+.cover{padding:64px 72px;background:linear-gradient(135deg,#0b1d3e,#4748e0 58%,#0b8e88);color:#fff}
+.cover h1{font-size:38px;margin:0 0 8px} .cover h2{font-size:20px;font-weight:400;margin:0;opacity:.92}
+.meta{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px} .meta span{border:1px solid #ffffff55;border-radius:999px;padding:5px 11px;font-size:13px}
+main{padding:42px 68px 80px} h2{color:var(--navy);font-size:28px;margin-top:52px;border-bottom:2px solid #dcdcff;padding-bottom:9px}
+h3{color:#4748e0;font-size:20px;margin-top:30px} h4{color:#3a3ab3;font-size:16px;margin-bottom:6px}
+.toc{background:#f8f8ff;border:1px solid #dcdcff;border-radius:14px;padding:22px 26px} .toc ol{columns:2} .toc a{color:#4748e0;text-decoration:none}
+.lead{font-size:17px;color:#40566b} .note{background:#f0f0ff;border-left:4px solid var(--blue);padding:14px 17px;border-radius:7px;margin:16px 0}
+.ok{background:#eefaf6;border-left-color:var(--green)} .warn{background:#fff8e8;border-left-color:var(--orange)}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px} .card{border:1px solid var(--line);border-radius:12px;padding:17px 19px;background:#fff}
+table{width:100%;border-collapse:collapse;margin:15px 0 25px;font-size:13.5px} th,td{border:1px solid #dcdcff;padding:9px 10px;vertical-align:top} th{background:#f0f0ff;color:#3a3ab3;text-align:left}
+.flow,.code{background:#0f1b2d;color:#e5edf7;padding:18px 20px;border-radius:12px;white-space:pre-wrap;font:13px/1.65 Consolas,"Microsoft YaHei",monospace;overflow:auto}
+.code.light{background:#f6f8fb;color:#25364a;border:1px solid var(--line)}
+.badge{display:inline-block;padding:2px 7px;border-radius:999px;background:#efefff;color:#4748e0;font-size:12px;margin:2px}
+.p0{background:#eaf7f2;color:#08735d} .p1{background:#fff5dd;color:#a05a00} .p2{background:#f1ebff;color:#6541b2}
+.archimg{width:100%;border:1px solid var(--line);border-radius:12px;box-shadow:0 5px 18px #3a3ab315} .cap{text-align:center;color:var(--muted);font-size:13px;margin:7px 0 20px}
+footer{padding:28px;text-align:center;border-top:1px solid var(--line);color:#7a8b9b;font-size:12px}
+@media(max-width:820px){main,.cover{padding-left:24px;padding-right:24px}.toc ol{columns:1}.grid{grid-template-columns:1fr}}
+@media print{body{background:#fff}.page{max-width:none;box-shadow:none} h2,h3{page-break-after:avoid} table,.card{page-break-inside:avoid}}
+
+.menu5{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin:18px 0}
+.menu5>div{border:1px solid #dcdcff;border-radius:12px;padding:14px;background:#f8fbff;text-align:center}
+.menu5 b{display:block;color:#3a3ab3;font-size:16px}.small{font-size:12px;color:#64748b}
+.screen{border:1px solid #dcdcff;border-radius:12px;overflow:hidden;margin:14px 0 22px}
+.screen .bar{background:#f0f0ff;padding:10px 14px;color:#3a3ab3;font-weight:700}
+.screen .body{padding:14px;background:#fff}
+</style></head>
+<body><div class="page">
+<section class="cover"><div class="badge" style="background:#ffffff22;color:#fff">Detailed Product Design Specification</div>
+<h1>企业级智能知识库平台 产品详细设计说明书</h1>
+<h2>基于 PRD V2.2 五大一级菜单 · 知识生成 · 知识图谱归入知识检索</h2>
+<div class="meta"><span>版本：V2.1</span><span>日期：2026-09（修订）</span><span>面向：产品 / UI / 前端 / 后端 / AI / 测试</span><span>设计目标：少入口、任务导向、知识资产中心化</span><span>呈现层：深浅双主题 · 语义化样式 token</span></div></section>
+<main>
+<div class="note ok"><b>V2.1 设计基线变更：</b>
+① “知识创建”统一更名为“知识生成”，强调从原始数据到可信知识资产的流水线，而不是简单 CRUD；
+② “知识图谱”整体归入“知识检索”，作为实体关系探索、Graph Recall 与路径分析能力；
+③ 左侧导航不设置任何二级菜单，所有专业功能进入五个主页面内部，通过 Tab、卡片、快捷操作、Drawer 或详情页承载。
+</div>
+<div class="note ok"><b>本次修订（对齐当前实现）：</b>
+④ “知识集成”更名为 <b>接口服务</b>：对外交付的是 API / MCP / SSE 接口能力；
+⑤ 菜单可见性改为 <b>角色菜单驱动</b>：模块内 Tab 由后端 <code>t_role_menu</code> 与登录人权限共同裁剪，<b>取消「用户视图 / 管理视图」手动切换</b>（详见 2.3）；
+⑥ 顶栏去掉“任务”入口与服务连接状态，顶栏序列为 <b>品牌 / 知识库 / 全局搜索 / 主题 / 用户</b>（已移除视图切换控件）；
+⑦ 版本与授权信息统一收进主内容底部页脚（2.4），侧栏底部不再显示版本号；
+⑧ 左侧导航按业务域分组（工作台 / 知识库 / 系统集成），系统配置收在侧栏底部工具区的设置图标（2.1、7）；
+⑨ 新增登录页（2.0）：左右分栏，<b>不提供第三方登录</b>；
+⑩ 知识生成新增「外部知识」Tab（4.3），调用日志展示明文入参与返回（6.8）；
+⑪ 主题切换改为浅色 / 深色 / 跟随系统三档（2.2.1），品牌主色与状态色取值对齐实现（2.2.2、2.2.4）。
+</div>
+
+<div class="toc"><strong>目录</strong><ol>
+<li><a href="#d1">设计基线与总体原则</a></li><li><a href="#d2">全局框架与导航</a></li><li><a href="#d2view">角色菜单与可见性</a></li>
+<li><a href="#d2footer">底部页脚（版本与授权）</a></li><li><a href="#theme">主题与视觉规范（深浅双主题）</a></li>
+<li><a href="#d3">知识概览详细设计</a></li><li><a href="#d4">知识生成详细设计</a></li>
+<li><a href="#d5">知识检索详细设计</a></li><li><a href="#d6">接口服务详细设计</a></li>
+<li><a href="#d7">系统配置详细设计</a></li><li><a href="#d8">核心对象与统一详情</a></li>
+<li><a href="#d9">页面跳转与任务闭环</a></li><li><a href="#d10">权限与状态设计</a></li>
+<li><a href="#d11">接口与事件设计</a></li><li><a href="#d12">异常、空态与审计</a></li>
+<li><a href="#d13">响应式与交互规范</a></li><li><a href="#d14">研发拆分与验收</a></li>
+</ol></div>
+
+<section id="d1"><h2>1. 设计基线与总体原则</h2>
+<div class="note"><b>知识生成主页面交互约束：</b>左侧不再出现“文档导入、连接器、生成配置、知识台账、知识裁决、知识衍生”等二级菜单。主页面顶部使用四个任务入口卡片：<b>导入文档 / 连接数据源 / 知识裁决 / 知识衍生</b>；下方使用 <b>生成概览 / 生成配置 / 文档导入 / 连接器 / 外部知识 / 知识台账 / 知识裁决 / 知识衍生</b> Tab 组织完整工作区。</div>
+
+<p class="lead">详细设计承接 PRD V2.1，将产品从“功能模块集合”重构为围绕知识资产的五个用户任务域：看知识、建知识、找知识、接知识、管平台。</p>
+<div class="menu5"><div><b>知识概览</b><span class="small">看知识</span></div><div><b>知识生成</b><span class="small">建知识</span></div><div><b>知识检索</b><span class="small">找知识</span></div><div><b>接口服务</b><span class="small">接知识</span></div><div><b>系统配置</b><span class="small">管平台</span></div></div>
+<div class="note ok"><b>术语调整：</b>“接口服务”（原“知识集成”）比“知识应用”更准确。该一级菜单的核心不是在平台内创建各种终端应用，而是把可信知识能力通过 API、MCP、SSE、凭证等方式接入现有业务系统、AI 应用、Agent 与工作流。</div>
+<h3>1.1 设计原则</h3>
+<table><thead><tr><th>原则</th><th>详细设计约束</th></tr></thead><tbody>
+<tr><td>一级入口稳定</td><td>只保留五个一级菜单；Chunk、Assertion、Graph、Evaluation 等通过页面内部入口进入。</td></tr>
+<tr><td>Knowledge Space 全局化</td><td>空间选择器固定在顶栏，切换后刷新当前页面作用域；不作为一级菜单。</td></tr>
+<tr><td>对象详情统一</td><td>Document/Card/Assertion/Entity 等统一使用 Detail Drawer/Page：概览、关系、证据、版本、权限、审计。</td></tr>
+<tr><td>高级参数后置</td><td>默认业务视图；Parser/Chunk/Embedding/RRF/Reranker 等放入“高级设置”。</td></tr>
+<tr><td>可信优先</td><td>所有知识结果都能查看 Source、Evidence、Version、Status；AI 生成内容不默认等同企业事实。</td></tr>
+<tr><td>按角色裁剪</td><td>同一页面按角色裁剪：管理员含运维与测评入口，其余角色只留“用知识”的 Tab；裁剪以模块内 Tab 为单位，不改一级菜单，也没有手动视图切换。</td></tr>
+</tbody></table>
+</section>
+
+<section id="d2"><h2>2. 全局框架与导航</h2>
+<div class="flow">┌ Logo | [知识库 ▼] | 全局搜索                            | 主题 | 用户 ┐
+├──────────────────────────────────────────────────────────────────────┤
+│ 左侧导航（分组）│ 主内容区                                            │
+│ 工作台          │ 知识库上下文条（知识库 / 环境 / 索引状态）           │
+│   知识概览      │ 模块 Tab（按角色裁剪）                              │
+│ 知识库          │                                                     │
+│   知识生成      │ Page Content                                        │
+│   知识检索      │                                                     │
+│ 系统集成        │                                                     │
+│   接口服务      │                                                     │
+│ 底部：用户+设置 │                                                     │
+│                 │ ── 底部页脚：产品版本 / 运行环境 / 授权说明 ──       │
+└──────────────────────────────────────────────────────────────────────┘</div>
+<h3>2.1 顶栏</h3>
+<table><thead><tr><th>控件</th><th>行为</th></tr></thead><tbody>
+<tr><td>知识库选择器</td><td>显示知识库与可见范围；切换后刷新当前页面作用域；URL/本地存储保留 kbId。</td></tr>
+<tr><td>全局搜索</td><td>搜索 Card/Assertion/Document/Entity；Enter 进入“知识检索”并直接执行一次检索。</td></tr>
+<tr><td>用户区</td><td>头像（底色即角色身份色）+ 姓名 + 退出；角色名与职责说明收在侧栏底部用户面板，不占顶栏。</td></tr>
+<tr><td>主题切换</td><td>顶栏右侧<b>三档循环</b>：浅色 → 深色 → 跟随系统（图标 ☀ / ☾ / ◐）；选择以 <code>kos.theme</code> 写入本地存储并在刷新后保持；未选择时默认浅色，跟随系统档实时响应 <code>prefers-color-scheme</code>。</td></tr>
+</tbody></table>
+<div class="note"><b>已移除：</b>顶栏不再有“用户视图 / 管理视图”分段控件（菜单可见性改由角色与角色菜单配置决定，见 2.3），也不再放“任务”入口与“服务已连接”状态点。异步任务在“知识生成 · 生成配置”页内跟踪，平台级任务统一在“系统配置 · 任务与告警”查看（列表、阶段、重试），避免顶栏红点与页面内任务列表两处维护同一状态；服务可用性由页面内的空态、错误提示与 Trace 表达。</div>
+<h3 id="d2view">2.3 角色菜单与可见性</h3>
+<p>角色决定“能不能做”，<b>角色菜单配置</b>决定“看得见多少”。实现上没有可手动切换的视图：前端外壳用 <code>visibleLeaves(section, can, role, menu)</code> 计算当前可见 Tab，优先级为 <b>后端下发的角色菜单（<code>t_role_menu</code>）&gt; 管理员专属标记（<code>adminOnly</code>）&gt; 权限码（<code>permission</code>）</b>。后端 <code>menu</code> 非空时它就是权威来源；为空才回落到内置规则，保证老会话与未登录场景不白屏。页面自身不重复判定角色。</p>
+<table><thead><tr><th>模块</th><th>全部角色（按权限码）</th><th>管理员增量（ADMIN / KNOWLEDGE_ADMIN）</th></tr></thead><tbody>
+<tr><td>知识概览</td><td>知识仪表盘 / 知识库工作台 / 知识资产 / 知识版本 / 知识质量</td><td>—</td></tr>
+<tr><td>知识生成</td><td>生成配置 / 文档导入 / 知识裁决 / 知识衍生</td><td>+ 生成概览、连接器、外部知识、知识台账</td></tr>
+<tr><td>知识检索</td><td>智能检索 / 检索测试 / 检索策略 / 知识图谱</td><td>+ 检索链路追踪、回答反馈、检索评测</td></tr>
+<tr><td>接口服务</td><td>服务</td><td>+ 接口概览、API、MCP、SSE、事件总线、凭证、主体、嵌入组件、调用日志</td></tr>
+<tr><td>系统配置</td><td>按权限码可见的配置页（不含用户与组织、系统初始化）</td><td>+ 用户与组织、系统初始化</td></tr>
+</tbody></table>
+<div class="note"><b>面板内区块同样受菜单约束：</b>接口服务的“服务”面板内不再内嵌「凭证」区块——凭证与主体各自独立成 Tab 且均为管理员专属，避免从面板内部按钮绕回凭证 / 主体管理。</div>
+<div class="note"><b>落点规则：</b>进入模块时落在<b>第一个可见 Tab</b>（知识生成即「文档导入」、接口服务即「服务」），不需要额外配置默认页；旧书签落到不可见页面时自动回落到该模块默认页。未知角色一律降级为 <code>VIEWER</code>（最小权限集）。</div>
+<h3 id="d2footer">2.4 底部页脚（版本与授权）</h3>
+<p>主内容区最下方固定一条页脚，所有页面共用：左侧为产品名 + 产品版本徽标 + 运行环境/服务版本（取自 <code>/api/knowledge/env</code>，未取到时省略），右侧为授权说明「企业自部署 · 版本与授权由部署镜像管理」与「版本信息」入口（打开版本信息弹窗：服务版本、运行环境、核对时间、检查更新）。侧栏底部不再单独显示版本号。</p>
+</section>
+
+<section id="theme"><h2>2.2 主题与视觉规范（深浅双主题）</h2>
+<p class="lead">呈现层不再按页面各自调色，所有组件只消费一套主题 token：同一个语义在深色与浅色下取不同值，组件只写“主文本 / 次级表面 / 成功态”这类语义，不写具体色值。新增一个主题只需新增一组变量，不改任何组件。</p>
+
+<h3>2.2.1 主题切换与作用域</h3>
+<table><thead><tr><th>项</th><th>规则</th></tr></thead><tbody>
+<tr><td>切换入口</td><td>顶栏右侧；切换后整站（含顶栏、侧栏、弹窗、抽屉、表格、图谱画布、登录页）同步变化。</td></tr>
+<tr><td>三档循环</td><td>点击在 <b>浅色 → 深色 → 跟随系统</b> 三档间循环（图标 ☀ / ☾ / ◐），与实现一致；跟随系统档实时响应 <code>prefers-color-scheme</code>。</td></tr>
+<tr><td>持久化</td><td>本地存储保存选择（<code>dark</code> / <code>light</code> / <code>system</code>），刷新与重新登录保持；未选择时默认浅色。</td></tr>
+<tr><td>作用域</td><td>主题作用于根节点的 <code>data-theme</code>，所有变量在该作用域下重定义；组件无需感知当前主题。</td></tr>
+<tr><td>对比度</td><td>正文与背景对比度不低于 4.5:1；弱化文字不低于 3:1；状态色在两种主题下都必须落在“可读”区间。</td></tr>
+</tbody></table>
+
+<h3>2.2.2 语义色阶与表面</h3>
+<table><thead><tr><th>语义</th><th>深色取值</th><th>浅色取值</th><th>用途</th></tr></thead><tbody>
+<tr><td>页面底色</td><td><code>#0b1220</code></td><td><code>#f7f8fc</code></td><td>应用最外层背景</td></tr>
+<tr><td>卡片 / 面板</td><td><code>#111a30</code></td><td><code>#ffffff</code></td><td>卡片、弹窗、抽屉</td></tr>
+<tr><td>次级表面</td><td><code>#1a2440</code></td><td><code>#f1f3f9</code></td><td>表头、行 hover、内嵌块</td></tr>
+<tr><td>凹陷面</td><td><code>#070c18</code></td><td><code>#eef1f8</code></td><td>代码块、只读区</td></tr>
+<tr><td>主文本 / 次级 / 弱化</td><td><code>#eaf0fa</code> / <code>#aab7cc</code> / <code>#6b7a93</code></td><td><code>#101326</code> / <code>#475569</code> / <code>#6a7085</code></td><td>标题、正文、说明与占位</td></tr>
+<tr><td>细分割线 / 常规边框 / 悬浮边框</td><td><code>#1e2a45</code> / <code>#27355a</code> / <code>#2a3757</code></td><td><code>#e3e6f0</code> / <code>#cbd2e0</code> / <code>#d2d6e5</code></td><td>分割、卡片边、可交互元素边</td></tr>
+<tr><td>品牌主色（500 / 600 / 700）</td><td><code>#4f8cf7</code> / <code>#3b6fe0</code> / <code>#2b56b8</code></td><td><code>#6f6cf7</code> / <code>#5b5cff</code> / <code>#4748e0</code></td><td>主操作按钮、品牌标识、焦点环（浅色为蓝紫 <code>#5b5cff</code> 系）</td></tr>
+<tr><td>强调文字</td><td><code>#93b4fd</code></td><td><code>#4748e0</code></td><td>链接、激活项、可点文字（禁止直接使用品牌色原色）</td></tr>
+</tbody></table>
+<div class="note">色阶采用“语义编号”而非“明暗编号”：<code>text-ink-900</code> 永远表示主文本，在深色下是亮色、浅色下是深色。组件因此不需要写任何主题分支。</div>
+
+<h3>2.2.3 按钮三档</h3>
+<table><thead><tr><th>档位</th><th>形态</th><th>用于</th><th>两主题表现</th></tr></thead><tbody>
+<tr><td>主操作</td><td>品牌色实心 + 白字 + 品牌色边框</td><td>页面唯一主行动点：生成知识、开始导入、发布服务</td><td>形态一致，仅品牌色深浅不同</td></tr>
+<tr><td>次操作</td><td>表面底 + <b>可见边框</b> + 主文本</td><td>刷新、重试、预览、批量操作</td><td>边框在深色下必须可见，否则会退化成一块看不出边界的深色</td></tr>
+<tr><td>弱操作</td><td>无边框 + 次级文字，hover 才出现底色</td><td>取消、关闭、次要链接</td><td>同上</td></tr>
+<tr><td>危险操作</td><td>危险色实心 + 白字</td><td>删除、停用、废止</td><td>同上</td></tr>
+</tbody></table>
+<div class="note warn">切换类按钮（如“文档 / 文本分块 / 实体归一”）统一写成「次操作 + 选中即切主操作」，并依赖样式层顺序保证主操作覆盖次操作；禁止用透明度、下划线或自绘底色表示选中。</div>
+
+<h3>2.2.4 状态三件套与状态胶囊</h3>
+<p>任何位置展示“成功 / 警告 / 失败 / 进行中 / 中性”，一律使用同一枚状态胶囊：底色 + 字色 + 边框三件套由主题给出，深浅各一套。</p>
+<table><thead><tr><th>状态</th><th>深色（字 / 底 / 边）</th><th>浅色（字 / 底 / 边）</th><th>典型场景</th></tr></thead><tbody>
+<tr><td>成功</td><td><code>#34d399</code> / <code>#12352a</code> / <code>#1f5c48</code></td><td><code>#22a06b</code> / <code>#e7f7ef</code> / <code>#b7e7cf</code></td><td>解析成功、已发布、启用、健康</td></tr>
+<tr><td>警告</td><td><code>#fbbf24</code> / <code>#3b2f14</code> / <code>#5a4718</code></td><td><code>#d97706</code> / <code>#fdf3e3</code> / <code>#f8d9a8</code></td><td>运行中、待审核、待处理、降级</td></tr>
+<tr><td>失败</td><td><code>#f87171</code> / <code>#3a1626</code> / <code>#5c2130</code></td><td><code>#e5484d</code> / <code>#fdecec</code> / <code>#f8c9cb</code></td><td>解析失败、冲突、异常、停用</td></tr>
+<tr><td>信息</td><td><code>#60a5fa</code> / <code>#1d3f8c</code> / <code>#2a4f9c</code></td><td><code>#4748e0</code> / <code>#eff0ff</code> / <code>#d9d9ff</code></td><td>排队中、进行中提示、类型标签</td></tr>
+<tr><td>中性</td><td><code>#aab7cc</code> / <code>#1a2440</code> / <code>#27355a</code></td><td><code>#475569</code> / <code>#eef2f9</code> / <code>#e2e8f0</code></td><td>已取消、未知、编码类标签</td></tr>
+</tbody></table>
+<table><thead><tr><th>形态</th><th>使用位置</th><th>规则</th></tr></thead><tbody>
+<tr><td>状态胶囊</td><td>列表状态列、表格状态列、详情头部、结果卡片</td><td>统一圆角与字号；与正文同列时不换行挤压；文字使用中文状态（成功 / 失败 / 进行中 / 已取消 / 排队中），不直接展示后端枚举</td></tr>
+<tr><td>状态点</td><td>接入日志运行列表、批量文件行、时间线节点</td><td>圆点与胶囊同色系，仅用于“扫一眼看出状态”，旁侧仍需文字或胶囊</td></tr>
+<tr><td>选中行</td><td>文件列表、运行列表、资料列表</td><td>强调底色 + 左侧强调竖条，与 hover 态区分开</td></tr>
+</tbody></table>
+
+<h3>2.2.5 第三方组件的主题桥接</h3>
+<p>表格、标签、按钮、进度条、弹窗、分页等基础组件来自 Element Plus，其默认皮肤是浅色的。做法是把组件的 CSS 变量整体接到本套 token 上（背景、文字、边框、填充、状态色及其浅色变体），使它们在深色主题下自动变成深色底 + 亮色字，在浅色主题下使用本套状态色，而不需要逐个组件写主题分支。</p>
+<div class="note ok"><b>收益：</b>状态色在“自己写的胶囊”和“第三方组件的标签”上完全一致；新增主题时第三方组件自动跟随。</div>
+
+<h3>2.2.6 实施纪律</h3>
+<table><thead><tr><th>禁止</th><th>替代做法</th></tr></thead><tbody>
+<tr><td>在组件里写固定调色板色（如“浅绿底 + 深绿字”）</td><td>使用状态胶囊类，配色由主题给出</td></tr>
+<tr><td>用品牌色原色当文字色</td><td>使用强调文字色（深色下更亮、浅色下更深）</td></tr>
+<tr><td>用灰色写死边框、分割线</td><td>使用分割线 / 边框变量</td></tr>
+<tr><td>用透明度表示禁用或弱化</td><td>使用弱化文字色与禁用态样式</td></tr>
+<tr><td>每个页面自定义按钮与标签</td><td>使用按钮三档与状态胶囊</td></tr>
+</tbody></table>
+</section>
+
+<section id="d3"><h2>3. 知识概览详细设计</h2>
+<p>路由建议：<code>/knowledge/workbench?spaceId=...</code>。这是登录后的默认业务落地页。页面顶部 Tab：<b>知识仪表盘 / 知识库工作台 / 知识资产 / 知识版本 / 知识质量</b>（横向切换，不是左侧二级菜单）。两种视图下 Tab 一致。</p>
+<div class="note ok"><b>知识仪表盘不显示知识库上下文条：</b>它是跨知识库视角——页面本身就把当前账号可见的知识库全列了出来，顶部再挂一个“当前空间”既重复，又会让人以为下面的统计只是这一个库的。其余 Tab 照常显示上下文条。</div>
+<div class="screen"><div class="bar">知识库工作台</div><div class="body">
+<div class="flow">[空间名称]  知识健康度 92%                         [创建知识] [智能检索]
+
+来源 12   文档 8,426   卡片 3,218   断言 12,805   实体 6,530   关系 18,203
+
+知识生命周期
+接入  → 解析 → 抽取 → 衍生 → 裁决 → 发布 → 检索/使用
+120      16      38      12      21      98%
+
+知识资产分布                       知识治理
+来源类型 / 文档类型 / 知识类型       待审核 38 | 冲突 21 | 过期 12 | 无证据 5
+
+最近更新 / 热门知识                 图谱概览 / 检索质量
+...</div></div></div>
+<h3>3.1 KPI 卡</h3>
+<p>来源、文档、卡片、断言、实体、关系均可点击。点击后不增加一级菜单，而是进入“知识资产”二级页面，例如 <code>/knowledge/assets?type=assertion</code>。</p>
+<h3>3.2 生命周期组件</h3>
+<table><thead><tr><th>阶段</th><th>统计对象</th><th>异常状态</th><th>点击目标</th></tr></thead><tbody>
+<tr><td>接入</td><td>Source/Document</td><td>同步失败</td><td>来源/文档资产</td></tr>
+<tr><td>解析</td><td>Parse Job/Chunk</td><td>FAILED</td><td>解析任务详情</td></tr>
+<tr><td>抽取</td><td>Candidate Assertion/Entity</td><td>低置信</td><td>候选知识</td></tr>
+<tr><td>衍生</td><td>Derived Candidate</td><td>STALE/低置信</td><td>知识衍生</td></tr>
+<tr><td>裁决</td><td>Conflict/Review</td><td>Pending</td><td>知识裁决</td></tr>
+<tr><td>发布</td><td>ACTIVE Knowledge</td><td>DIRTY/INDEX_FAILED</td><td>知识资产详情</td></tr>
+</tbody></table>
+<h3>3.3 治理卡片</h3>
+<p>治理状态只展示需要行动的数字：待审核、冲突、过期、无证据、低置信、衍生失效。红色只用于阻断性问题，橙色用于待处理，绿色用于正常。</p>
+</section>
+
+<section id="d4"><h2>4. 知识生成详细设计</h2>
+<p>路由：<code>/knowledge/generate</code>。页面顶部 Tab：<b>生成概览 / 生成配置 / 文档导入 / 连接器 / 外部知识 / 知识台账 / 知识裁决 / 知识衍生</b>。</p>
+<div class="note ok"><b>菜单裁剪：</b><b>生成概览 / 连接器 / 外部知识 / 知识台账</b>标记管理员专属；<b>生成配置</b>不按角色裁剪，只要求 <code>generate:import</code>（与「文档导入」同级）。<b>文档导入 / 知识裁决 / 知识衍生</b>对持有 <code>generate:import</code> / <code>generate:judge</code> / <code>generate:derive</code> 的角色开放；过滤后第一个可见 Tab 即该角色的默认落点（管理员之外通常就是「文档导入」）。</div>
+<h3>4.1 文档导入向导</h3>
+<div class="flow">Step 1 来源 → Step 2 文件/URL/文本 → Step 3 知识属性 → Step 4 处理策略 → Step 5 执行与结果</div>
+<table><thead><tr><th>步骤</th><th>字段</th><th>规则</th></tr></thead><tbody>
+<tr><td>来源</td><td>知识空间、来源名称、来源类型</td><td>空间默认当前值</td></tr>
+<tr><td>内容</td><td>File/URL/Text</td><td>批量文件显示大小、类型、重复检测</td></tr>
+<tr><td>知识属性</td><td>知识类型、标签、权限、有效期</td><td>权限默认继承空间，可收紧</td></tr>
+<tr><td>处理策略</td><td>标准/高质量/自定义</td><td>高级设置才暴露 Parser、Chunk、模型</td></tr>
+<tr><td>执行</td><td>Pipeline Progress</td><td>异步；允许离开页面，任务中心继续跟踪</td></tr>
+</tbody></table>
+<h3>4.2 连接器</h3>
+<p>连接器列表使用卡片+表格混合视图：类型、名称、同步状态、最后同步、对象数、权限策略。创建流程统一为“选择类型 → 认证 → 范围 → 字段/权限映射 → 同步策略 → 测试连接 → 创建”。</p>
+<h3>4.3 外部知识</h3>
+<p>按外部系统的类型与属性浏览连接器同步下来的原始条目，用于核对「同步进来了什么」。列表字段：条目、来源系统、类型、同步时间、状态（已同步 / 待确认 / 失败）。属于连接器的伴生视图，随连接器一起标记<b>管理员专属</b>。</p>
+<h3>4.4 解析/抽取结果</h3>
+<p>用户点击任务进入任务详情，展示 Document → Parse → Chunk → Extraction → Evidence → Candidate Knowledge。专业用户可打开“原文/结构/Chunk”三栏工作台。</p>
+<h3>4.5 知识裁决</h3>
+<div class="screen"><div class="bar">知识裁决</div><div class="body"><div class="flow">左：冲突/待审核列表
+中：Assertion A                 Assertion B
+    值 / 条件 / 版本 / 置信度       值 / 条件 / 版本 / 置信度
+右：Evidence 原文 / 来源 / 页码 / 权威度
+
+系统建议（辅助，不自动决定）
+[采用 A] [采用 B] [合并] [全部拒绝] [要求补充证据]</div></div></div>
+<h3>4.6 知识衍生</h3>
+<p>包含三个 Tab：衍生规则、候选衍生知识、运行记录。候选详情必须展示 baseAssertionIds、derivationType、rule/algorithmVersion、graphPath、confidence 和 Evidence；基础知识变更后标记 STALE。</p>
+<h3>4.7 摄入运行日志</h3>
+<p>左列为已上传文件 / 运行记录，右列为该次运行的时间线（接入 → 解析 → 入库 → 抽取 → 建索引）。左列每行展示状态点 + 文件名 + 阶段与时间 + 状态胶囊；状态胶囊显示<b>中文</b>状态（成功 / 失败 / 进行中 / 排队中 / 已取消），不展示后端枚举原文。选中行使用强调底色 + 左侧强调竖条，与 hover 态区分。上传进行中时日志跟随最新事件滚动。</p>
+</section>
+
+<section id="d5"><h2>5. 知识检索详细设计</h2>
+<p>路由：<code>/knowledge/search</code>，顶部 Tab：<b>智能检索｜检索测试｜检索策略｜检索链路追踪（Query Trace）｜知识图谱｜回答反馈｜检索评测（Benchmark）</b>。「检索测试」与「检索链路追踪」属于调试类页面：配置区 + 结果区 + Trace 抽屉。</p>
+<div class="note ok"><b>菜单裁剪：</b><b>智能检索 / 检索测试 / 检索策略 / 知识图谱</b>按各自权限码（<code>search:query</code> / <code>search:test</code> / <code>search:policy</code> / <code>search:graph</code>）开放；<b>检索链路追踪</b>、<b>回答反馈</b>与<b>检索评测</b>标记管理员专属——普通成员不需要用它们完成“找知识”。</div>
+<div class="note"><b>菜单去重：</b>智能检索页内不再重复一排与顶部 Tab 相同的导航菜单。检索模块的所有入口统一由页面顶部 Tab 承载；单次问答的链路详情从结果卡片的「查看完整链路」进入 Trace 抽屉，问答历史列同样可点开完整链路。</div>
+<h3>5.1 智能检索</h3>
+<div class="flow">[自然语言或关键词................................] [搜索]
+过滤：来源 | 知识类型 | 标签 | 状态 | 时间 | 对象类型
+
+结果 1  [知识卡片]
+标题 / 摘要
+来源 · Evidence · 版本 · ACTIVE
+关联断言 5 · 相关实体 3                         [查看详情]
+
+结果 2  [断言] ...
+</div>
+<p>默认混合返回 Card、Assertion、Document、Entity。结果对象必须显示来源与状态，禁止只返回无法解释的向量片段。</p>
+<h3>5.2 检索测试</h3>
+<p>左侧 Query/策略配置，右侧结果；结果展开 Score Breakdown：BM25、Vector、RRF、Rerank、Business Weight。点击“Trace”打开 Drawer 查看各阶段输入输出与耗时。</p>
+<h3>5.3 Retrieval Profile</h3>
+<p>Profile 采用“基础设置 + 高级设置”。基础设置仅包含知识范围、搜索模式、TopK；高级设置包含权重、阈值、RRF K、Reranker、Graph Expansion、Context Window。</p>
+<h3>5.4 检索评测（Benchmark）</h3>
+<p>数据集管理、运行历史、版本对比。至少显示 Hit@1/3/5、Recall@K、Citation Accuracy、Latency；P1 增加 MRR/NDCG/Faithfulness。</p>
+<h3>5.5 检索链路追踪（Query Trace）</h3>
+<p>以 traceId 为单位查看一次问答的完整链路：查询理解、多路召回、融合排序、重排、上下文装配与生成，以及各阶段耗时、模型与索引版本。列表按时间倒序<b>分页</b>（10 / 20 / 50 / 100 条每页，带总数与页码），避免长列表一次拉全量；排序在时间戳之外补 <code>id DESC</code>，否则同一秒的多条记录翻页会重复或漏行。每行展示<b>调用方 IP</b>（按 <code>X-Forwarded-For</code>、<code>X-Real-IP</code> 解析，取不到记为空不影响其它列），便于把异常调用定位到具体来源。从智能检索结果卡片与问答历史的「查看完整链路」可直达对应链路。</p>
+<h3>5.6 回答反馈</h3>
+<p>收集真实问答中暴露的问题与修正建议（答错、引用不准、缺失知识等）。反馈<b>不直接改写知识</b>：经人工确认后才进入知识治理流程，避免未核实的反馈被写进知识库。每条反馈关联到当时的 trace，可回溯检索与生成过程。</p>
+</section>
+
+
+<section id="search-graph-v21">
+<h3>5.x 知识图谱检索工作区（V2.1 新增）</h3>
+<p>知识图谱属于“知识检索”主页面内部的高级检索 Tab，不新增左侧菜单。其定位不是独立的图数据库管理后台，而是帮助用户通过实体、关系、路径和 Evidence 理解“知识之间为什么有关联”。</p>
+<div class="flow">知识检索主页面
+├─ 搜索结果
+├─ 检索测试
+├─ 检索策略
+├─ Query Trace
+├─ 知识图谱
+│  ├─ 实体搜索
+│  ├─ 中心实体画布
+│  ├─ 1~N 跳关系展开
+│  ├─ 实体详情 / 属性
+│  ├─ Assertion / Evidence 关联
+│  ├─ 路径分析
+│  └─ 从图谱返回搜索 / Trace
+└─ Benchmark</div>
+<table><thead><tr><th>区域</th><th>详细设计</th><th>交互</th></tr></thead><tbody>
+<tr><td>顶部搜索</td><td>实体名称、类型、属性、关系关键词</td><td>回车或“探索图谱”后定位中心实体</td></tr>
+<tr><td>图谱画布</td><td>Entity 为主要节点；Relation 为边；Assertion/Evidence 作为可展开关联对象</td><td>单击节点查看详情；双击/展开加载下一跳</td></tr>
+<tr><td>实体详情</td><td>名称、类型、属性、版本、关联断言数、关联实体数</td><td>可跳转统一对象详情</td></tr>
+<tr><td>关系探索</td><td>显示关系方向、关系类型、来源和有效状态</td><td>展开 1 跳 / N 跳；按关系类型过滤</td></tr>
+<tr><td>路径分析</td><td>选择起点/终点，返回可解释路径</td><td>路径中的节点/边均可回溯 Evidence</td></tr>
+<tr><td>Graph Recall</td><td>作为 Retrieval Profile 的一路召回能力</td><td>检索测试中展示 Graph 候选及融合前后排名</td></tr>
+</tbody></table>
+<div class="note"><b>权限：</b>图谱探索必须执行与搜索一致的 ACL。无权限实体、关系、Assertion 和 Evidence 不得通过图结构泄漏存在性。</div>
+</section>
+
+<section id="d6"><h2>6. 接口服务详细设计</h2>
+<p class="lead">接口服务（原“知识集成”）负责把平台的可信知识能力安全、标准化地开放给外部系统。设计上参考成熟云产品的“数据资源与服务资源分离”思路：知识资产本身与面向调用方的集成服务是不同对象。</p>
+<div class="note ok"><b>菜单裁剪：</b>接口服务共 <b>10 个 Tab</b>，其中只有 <b>服务</b> 对持有 <code>integration:view</code> 的全部角色开放，且是这些角色的默认落点；<b>接口概览 / API / MCP / SSE / 事件总线 / 凭证 / 主体 / 嵌入组件 / 调用日志</b>均标记管理员专属。</div>
+<h3>6.1 信息架构</h3>
+<div class="flow">接口服务
+├─ 接口概览                     管理员
+├─ 服务                         全部角色 integration:view
+│  ├─ Search Service
+│  ├─ Retrieve Service
+│  ├─ Answer Service
+│  └─ Knowledge Object Service
+├─ API                          管理员
+├─ MCP                          管理员
+├─ SSE                          管理员
+├─ 事件总线                     管理员
+├─ 凭证                         管理员
+├─ 主体                         管理员
+├─ 嵌入组件                     管理员
+└─ 调用日志 / Trace             管理员</div>
+<h3>6.2 集成概览</h3>
+<table><thead><tr><th>区域</th><th>内容</th></tr></thead><tbody>
+<tr><td>服务 KPI</td><td>服务数、今日调用、成功率、P95、错误数</td></tr>
+<tr><td>协议分布</td><td>REST / MCP / SSE 调用量</td></tr>
+<tr><td>健康状态</td><td>正常、限流、凭证过期、模型/索引异常</td></tr>
+<tr><td>最近调用</td><td>client、service、query、status、latency、traceId</td></tr>
+</tbody></table>
+<h3>6.3 创建集成服务</h3>
+<div class="flow">Step 1 基本信息
+名称 / 描述 / 环境(dev,test,prod)
+→ Step 2 知识范围
+Knowledge Space / Source / Tag / Knowledge Type
+→ Step 3 检索能力
+Retrieval Profile / 是否生成 Answer / Citation
+→ Step 4 协议
+REST API / MCP / SSE
+→ Step 5 安全
+Credential / Scope / IP / Rate Limit / Expiration
+→ Step 6 测试并发布</div>
+<h3>6.4 REST API</h3>
+<table><thead><tr><th>接口</th><th>用途</th><th>主要输出</th></tr></thead><tbody>
+<tr><td>POST /v1/search</td><td>搜索知识对象</td><td>Card/Assertion/Document/Entity + scores</td></tr>
+<tr><td>POST /v1/retrieve</td><td>为外部 LLM/Agent 提供 Context</td><td>EvidenceBundle + citations + traceId</td></tr>
+<tr><td>POST /v1/answer</td><td>平台完成检索与生成</td><td>Answer + Citation + Knowledge refs</td></tr>
+<tr><td>GET /v1/knowledge/{type}/{id}</td><td>读取知识对象</td><td>Object + lineage + version</td></tr>
+</tbody></table>
+<h3>6.5 MCP</h3>
+<p>MCP 页面分为 Server 配置、Tools/Resources 列表、权限范围、测试控制台和调用日志。<b>工具名以 <code>McpServerService</code> 为准，文档与客户端都不得自行改名</b>：<code>knowledge_query</code>、<code>knowledge_search</code>、<code>list_knowledge_bases</code>、<code>list_knowledge_cards</code>、<code>get_knowledge_card</code>、<code>list_claims</code>、<code>get_claim</code>、<code>get_evidence</code>、<code>graph_neighbors</code>；另有按 Scope 动态下发的 <code>ingest_text</code>（需 <code>INGEST</code>）与 Memory 三件套 <code>memory_recall</code> / <code>memory_capture</code> / <code>memory_forget</code>（需 <code>MEMORY_MANAGE</code>）。<b>V2.1 初稿曾写作</b> <code>search_knowledge</code>、<code>retrieve_context</code>、<code>get_assertion</code>、<code>explore_entity</code> <b>——这些名字在代码中不存在，已废弃</b>。MCP 不建立第二套权限模型，复用集成服务 Credential + Knowledge ACL。</p>
+<h3>6.6 SSE</h3>
+<p>事件名以 <code>ExternalStreamService</code> 为准。除 <code>open</code> / <code>done</code> 外，<b>进度统一走 <code>stage</code> 事件</b>，stage 取值与 AI 服务上报的阶段一致，前端据此渲染真实进度而不是自造一个。</p>
+<div class="code light">event: open
+data: {"traceId":"..."}
+
+event: stage
+data: {"stage":"recall","label":"多通道召回","results":5}
+
+event: knowledge
+data: {"objectType":"CARD","code":"..."}
+
+event: citation
+data: {"evidenceCode":"ev_1","documentCode":"doc_1","page":38}
+
+event: delta
+data: {"text":"..."}
+
+event: done
+data: {"usage":{},"latencyMs":1280}
+
+event: error
+data: {"code":"...","message":"..."}</div>
+<p><b><code>stage</code> 的全部取值</b>（顺序固定，与 <code>PIPELINE_STAGES</code> 一致）：<code>rewrite</code> 查询改写、<code>route</code> 意图路由、<code>recall</code> 多通道召回、<code>acl_filter</code> 权限过滤、<code>fusion</code> 结果融合、<code>rerank</code> 重排序、<code>context</code> 上下文装配、<code>llm</code> 答案生成、<code>citation</code> 引用校验。另有 <code>ingestion</code> 事件用于文档摄入进度。</p>
+<p><b>已废弃的事件名：</b><code>start</code>（→ <code>open</code>）、<code>retrieval</code>（→ <code>stage</code> 且 <code>stage=recall</code>）、<code>complete</code>（→ <code>done</code>）。</p>
+<h3>6.7 凭证</h3>
+<p>凭证字段：credentialId、name、type(API_KEY/OAUTH/JWT)、serviceIds、scopes、ipAllowlist、rateLimit、expireAt、status。Secret 仅创建时显示一次；列表只显示尾号。</p>
+<h3>6.8 调用日志</h3>
+<p>字段：time、service、protocol、client、requestId、traceId、status、latency、retrievalCount、tokenUsage、errorCode、<b>callerIp（调用方 IP）</b>，以及<b>传入参数（requestParams）与返回数据（responseData）</b>。点击 traceId 跳转 Query Trace，形成“外部调用 → 检索 → Evidence → Answer”的完整追溯。调用方 IP 按 <code>X-Forwarded-For</code> → <code>X-Real-IP</code> → 直连地址的顺序解析，取不到记为空，不影响其它列。</p>
+<div class="note ok"><b>明文入参与返回（对齐当前实现）：</b>调用日志在列表与详情中直接展示传入参数与返回数据的<b>明文内容</b>（REST 的请求体与响应体、MCP 的工具入参与结果、SSE 的增量与完成事件），便于调用方自查；展示前按系统配置的脱敏规则处理敏感字段。REST / MCP / SSE 三种协议的调用统一落库，协议的入参与返回由请求体缓存与响应包装统一采集，避免不同协议各写一套。</div>
+<h3>6.9 外部主体与多知识库授权</h3>
+<p>凭证背后是<b>调用主体（Principal）</b>，授权挂在主体而不是单个 Key 上：一个主体可持有多个 API Key，也可被授予多个知识库。本节讲数据模型与配置约束，<b>运行时的授权判定与标签收窄见 10.1.5</b>。</p>
+<table><thead><tr><th>项</th><th>设计</th></tr></thead><tbody>
+<tr><td>主体</td><td>应用主体（<code>APPLICATION</code>）与委托员工身份（<code>USER</code>，显式绑定 IdP subject）；存量 API Key 升级时自动转成独立主体，其原单库绑定迁移为等价授权</td></tr>
+<tr><td>授权</td><td>主体 → 知识库的授权记录，含 status、expiresAt、reason；一个主体可同时持有多个知识库的授权</td></tr>
+<tr><td>标签上限</td><td>授权上的 <code>permission_tags</code>：<code>NULL</code> 继承该主体 API Key 的策略，空数组表示仅可访问公开资料</td></tr>
+<tr><td>审计</td><td>授权的授予 / 变更 / 撤销与凭证换绑均落审计表；换绑凭证不删除仍持有共享授权的主体</td></tr>
+</tbody></table>
+<h3>6.10 事件总线</h3>
+<p>平台关键事件的持久流水：知识库、摄入、抽取、检索、治理与权限动作都会落一条带事件号的记录，SSE 订阅推送的就是同一份数据。断线后可按事件号接着看，不必重放整条流；页面提供实时订阅开关。</p>
+<h3>6.11 嵌入组件</h3>
+<p>选定知识库与外观后生成一段可粘贴的代码，业务页面引入即得一个问答组件，无需自行对接 API。</p>
+</section>
+
+<section id="d7"><h2>7. 系统配置详细设计</h2>
+<p>页面顶部 Tab（共 <b>11</b> 个）：<b>配置总览 / 模型配置 / 用户与组织 / 角色与权限 / 知识 Schema / 存储与索引 / 任务与告警 / 审计日志 / 知识空间 / 系统初始化 / 角色菜单</b>。低频平台配置集中在此，收在侧栏底部的设置图标进入，不占用业务导航；「用户与组织」与「系统初始化」标记管理员专属。</p>
+<table><thead><tr><th>模块</th><th>页面</th><th>关键设计</th></tr></thead><tbody>
+<tr><td>配置总览</td><td>平台健康 / 版本 / 容量 / 最近变更</td><td>各配置页的统一入口与平台状态一览</td></tr>
+<tr><td>模型配置</td><td>LLM / Embedding / Reranker / OCR</td><td>Provider、Endpoint、Model、Key、Timeout、默认模型、连通性测试</td></tr>
+<tr><td>用户组织</td><td>用户 / 部门 / 用户组</td><td>启停、同步、批量授权</td></tr>
+<tr><td>角色权限</td><td>平台角色 / 空间角色 / ACL</td><td>权限矩阵与对象继承</td></tr>
+<tr><td>知识 Schema</td><td>知识类型 / Entity / Relation / Ontology</td><td>P0 类型字典，P2 完整 Ontology</td></tr>
+<tr><td>存储索引</td><td>Object / FullText / Vector / Graph</td><td>健康度、容量、重建，不暴露底层复杂配置给普通用户</td></tr>
+<tr><td>任务告警</td><td>任务 / DLQ / 告警规则</td><td>重试、人工重跑、Trace</td></tr>
+<tr><td>审计</td><td>操作 / 权限 / 裁决 / 集成调用</td><td>不可修改，按 traceId/objectId 检索</td></tr>
+<tr><td>知识空间</td><td>空间列表 / 成员 / 默认策略</td><td>空间是全局上下文，不在业务导航中重复出现</td></tr>
+<tr><td>系统初始化</td><td>默认配置来源 / 出厂配置</td><td>查看默认配置从哪来；必要时用镜像内的出厂配置覆盖（仅管理员）</td></tr>
+<tr><td>角色菜单</td><td>角色 × 功能入口</td><td>按角色勾选可见入口，勾选即得该入口与其所需权限码；<b>取代原先的用户 / 管理视图切换</b></td></tr>
+</tbody></table>
+</section>
+
+<section id="d8"><h2>8. 核心对象与统一详情</h2>
+<h3>8.1 对象详情框架</h3>
+<div class="flow">[对象名称] [类型] [状态] [版本]                    [操作]
+来源 / Owner / 更新时间 / 权限
+
+Tab：概览 | 关联 | Evidence | 版本 | 权限 | 审计</div>
+<h3>8.2 Assertion</h3>
+<p>展示 subject、predicate、object、qualifiers、confidence、validFrom/To、status、derived、Evidence。操作依据状态显示：提交审核、批准、拒绝、标记冲突、废止。</p>
+<h3>8.3 Knowledge Card</h3>
+<p>展示 title、summary、content、scenario、prerequisites、scope、limitations、entities、assertions、evidences、confidence、status、version。</p>
+<h3>8.4 Document</h3>
+<p>详情包含原文预览、解析结构、Chunk、产生的 Card/Assertion/Entity、版本、同步历史。Evidence 点击时自动定位原文页码/offset。</p>
+</section>
+
+<section id="d9"><h2>9. 页面跳转与任务闭环</h2>
+<table><thead><tr><th>起点</th><th>动作</th><th>终点</th></tr></thead><tbody>
+<tr><td>知识库工作台“冲突 21”</td><td>点击</td><td>知识生成 / 裁决，filter=CONFLICTED</td></tr>
+<tr><td>知识库工作台“文档失败”</td><td>点击</td><td>任务详情，filter=FAILED</td></tr>
+<tr><td>搜索结果 Evidence</td><td>点击</td><td>Document 详情并定位原文</td></tr>
+<tr><td>集成调用 traceId</td><td>点击</td><td>知识检索 / Query Trace</td></tr>
+<tr><td>Derived Assertion</td><td>查看依据</td><td>Lineage 展示基础 Assertion 与 graphPath</td></tr>
+<tr><td>Benchmark 失败问题</td><td>分析</td><td>Retrieval Test 自动带入 Query/Profile</td></tr>
+</tbody></table>
+</section>
+
+<section id="d10"><h2>10. 权限与状态设计</h2>
+<p>ACL 抽象：USER/ROLE/DEPARTMENT/GROUP → SPACE/SOURCE/DOCUMENT/CARD/ENTITY/ASSERTION → READ/WRITE/REVIEW/MANAGE。<b>落地实现见 10.1</b>——动作维度收敛为读与写，来源继承未实现（对象各自持有标签，原因见 10.1.7），其余差异也在 10.1.7 一并说明。</p>
+<h3>10.1 权限模型：四层落地与判定顺序</h3>
+<p>本节承接章首的 ACL 抽象，写<b>当前代码的实际落地</b>。抽象里的“USER/ROLE/DEPARTMENT/GROUP → SPACE/SOURCE/… → READ/WRITE/REVIEW/MANAGE”在实现中收敛为四层闸门，动作维度只保留读与写两种；与抽象的差异集中在 10.1.7 说明。</p>
+<table>
+<tr><th>层</th><th>拦截 / 判定点</th><th>关键类与表</th><th>开关</th></tr>
+<tr><td>① 会话</td><td>AuthInterceptor（order 1，全 <code>/api/**</code>）</td><td>t_auth_session、t_user、AuthContext</td><td>knowledge.auth.enabled / allow-anonymous</td></tr>
+<tr><td>② 功能权限</td><td>PermissionInterceptor（order 3）</td><td>Permissions、t_role_menu、RoleMenuService</td><td>—</td></tr>
+<tr><td>③ 库可见性</td><td>KnowledgeBaseAccessInterceptor（order 2，只挂 <code>/api/knowledge/**</code>）</td><td>t_knowledge_base、t_user_group_member</td><td>—</td></tr>
+<tr><td>④ 对象标签</td><td>控制器显式调用 AclContextResolver</td><td>permission_tags 列、t_acl_*、t_entity_acl_scope / t_relation_acl_scope</td><td>knowledge.acl.identity-db-enabled / trusted-header-enabled / external-tag-mode</td></tr>
+</table>
+
+<p><b>10.1.1 判定顺序。</b>三个拦截器按 <code>order</code> 串联，顺序不能换：先确认身份（①），再判断功能（②），最后判断具体库（③）。之所以让库访问在功能权限之后，是为了把“这个角色根本不该用这个功能”和“这个角色能用功能但不能进这个库”区分成两种错误——前者 403 且不需要知道库是否存在，后者只在已通过功能校验后才暴露库维度的结论，避免用错误码探测库的存在性。④ 不在拦截器里，因为对象标签需要按请求体里的检索范围动态计算，由各控制器在组装请求时统一调用 <code>aclContextResolver.resolve(header)</code> 注入。</p>
+
+<p><b>10.1.2 功能权限的派生。</b>权限码是字符串常量（<code>system:acl</code>、<code>generate:import</code>、<code>search:graph</code>……），由 <code>Permissions</code> 维护，<code>require()</code> 抛 <code>SecurityException</code> 由全局异常处理映射为 403。角色到权限码不是静态表，而是<b>该角色可见菜单项的并集</b>：</p>
+<div class="flow">permissionsFor(role):
+  if role == ADMIN: return Permissions.all()
+  out = {}
+  for key in visibleKeys(role):            # 来自 t_role_menu(role_code, leaf_key, visible)
+      p = MenuCatalog.permissionOf(key)     # 菜单项 → 权限码
+      if p != null: out.add(p)
+  return out</div>
+<p><code>UserRole</code> 里列举的默认集只用于初始化 <code>t_role_menu</code>；未知角色一律降级为 VIEWER（最小集），避免脏角色数据变成越权。<code>Permissions.has()</code> 在 <code>AuthContext</code> 为空时返回 true，与“未开启认证即全放行”保持同一套语义，这一点前后端必须一致（前端 <code>hasPermission(null, code)</code> 同样全放行）。接口侧由 <code>PermissionInterceptor</code> 的“路径 → 权限码”规则表匹配，规则从具体到宽泛、命中第一条，写操作可只拦非 GET（<code>WRITE_ONLY</code>）。没有 <code>t_role_permission</code>：菜单即权限面。</p>
+
+<p><b>10.1.3 库可见性与读写判定。</b>库只有三态可见性（<code>PUBLIC / PRIVATE / GROUP</code>，null 或未知值按 PUBLIC），读判定：</p>
+<div class="flow">canRead(user, base):
+  if user.role == ADMIN: return true
+  switch base.visibility:
+    PUBLIC:  return true
+    PRIVATE: return base.created_by == user.id
+    GROUP:   return base.created_by == user.id
+               or countGroupMember(base.owner_group_id, user.id) &gt; 0
+
+canWrite(user, base):
+  if user.role in (ADMIN, KNOWLEDGE_ADMIN): return true
+  return base.created_by == user.id
+      or (user.role.canWriteKnowledge() and canRead(user, base))</div>
+<p><code>canWriteKnowledge()</code> 覆盖 ADMIN / KNOWLEDGE_ADMIN / KNOWLEDGE_OPERATOR / KNOWLEDGE_AUDITOR 四个角色。<code>user == null</code>（外部无会话或匿名）时只有 PUBLIC 可读。列表查询在 SQL 层过滤（<code>KnowledgeBaseMapper</code>），管理员的 <code>all=true</code> 才跳过条件。组关系是知识库上的单值 <code>owner_group_id</code> 加成员表 <code>t_user_group_member(group_id, user_id)</code>，没有“组-库”多对多表——一个库只归属一个组，需要多组共享时用 PUBLIC 或标签控制。</p>
+
+<p><b>10.1.4 对象标签与三态语义。</b>标签落在业务对象上（<code>t_source</code> / <code>t_knowledge_card</code> / <code>t_claim</code> 的 <code>permission_tags</code> JSON 列），主体标签由六张 ACL 表解析：</p>
+<div class="flow">resolveAclPermissionTags(subjectCode) =
+    subject 直挂 (t_acl_subject_tag)
+  ∪ 角色挂   (t_acl_subject_role → t_acl_role_tag)
+  ∪ 部门挂   (t_acl_department_tag)</div>
+<p><code>AclContextResolver.resolve()</code> 的返回值是整套 ACL 的语义核心，三态必须严格区分：<code>null</code> = 不受限（ADMIN、KNOWLEDGE_ADMIN、未开认证），查询不加任何条件；<code>[]</code> = 只能看公开内容；非空数组 = 公开内容加命中任一标签。若把 <code>[]</code> 与 <code>null</code> 混为一谈，不是越权就是全员失明，这是实现中最容易被改坏的一处。三种存储的过滤写法不同、语义相同：MySQL 用 <code>JSON_LENGTH(permission_tags)=0</code> 或 <code>JSON_CONTAINS</code>；Elasticsearch 用 <code>bool.should</code>（<code>must_not exists</code> 或 <code>terms</code>，<code>minimum_should_match=1</code>）；Milvus 用 <code>json_contains_any</code> 并固定带上 <code>__public__</code>。图谱侧为避免跨来源实体聚合后越权，单独落 <code>t_entity_acl_scope</code> / <code>t_relation_acl_scope</code>（按 <code>source_id</code> 记录该实体/关系的可见范围）。标签变更写 <code>t_acl_change</code>，同时投 outbox 事件 <code>INDEX_OBJECT_ACL</code> 触发索引侧重建，避免权威库与检索索引口径不一致。</p>
+
+<p><b>10.1.5 外部主体与授权判定。</b>凭证与授权分离：<code>t_api_key</code>（secret_hash、key_prefix、<b>credential_type</b>（<code>SERVICE_KEY</code> / PAT）、<b>owner_user_id</b>、scopes、rate_limit、expires_at、<b>deleted_at</b>，外加 <code>principal_id</code> 与 <code>permission_tags</code>）是凭证，<code>t_principal</code> 是主体，<code>t_principal_kb_grant(principal_id, knowledge_base_id, status, expires_at, permission_tags)</code> 是授权。判定流程：</p>
+<div class="flow">resolveKnowledgeBase(key, kb, delegated):
+  grants = grantedKnowledgeBases(key)         # 委托身份时取 agentGrants ∩ employeeGrants
+  if kb in grants: return kb
+  if key.boundKb != null:
+      if kb != boundKb or key.principalId != null: throw SecurityException
+  if key.principalId != null and grants 非空 and kb not in grants: throw SecurityException
+  accessService.assertExternalAccess(kb, readOnly)   # 回落到库可见性（PUBLIC 兜底）</div>
+<p>标签收窄：<code>effectiveTags = keyTags ∩ kbGrantTags ∩ delegatedTags</code>，再与请求标签取交；<code>knowledge.acl.external-tag-mode</code> 决定强度——<code>CLIENT</code> 原样使用调用方标签，<code>SHADOW</code> 只记录“本应收窄到 X”的差异告警，<code>ENFORCE</code> 强制收窄且未配置任何授权时默认拒绝。授权写操作有三条硬约束：单主体授权库不超过 100、<code>expires_at</code> 必须晚于当前时间、标签不超过 100 个且单个不超过 128 字符；替换授权时先写 REVOKE 审计再删旧插新，保证审计链不缺环。</p>
+
+<p><b>10.1.6 前端契约。</b>前端不做权限裁决，只做呈现裁剪。登录只返回 token（<code>t_auth_session</code>），权限与菜单由 <code>GET /api/auth/me</code> 单独下发（<code>permissions</code>、<code>menu</code>、<code>role</code>、<code>homeView</code>），只放内存不落 localStorage。外壳通过 shell 契约暴露四个判定：<code>can(code)</code> 判功能权限码、<code>menuHas(key)</code> 判角色菜单可见性、<code>canNavigate(key)</code> 判页面可达、<code>tabs(section)</code> 取模块内可见 Tab。菜单裁剪优先级是<b>角色菜单配置 &gt; adminOnly &gt; 权限码</b>：后端下发的 <code>menu</code> 非空时它就是权威来源，为空才回落到内置规则。无权限时入口置灰并给出 title 提示，点击兜底提示“当前角色无权访问”，不发请求；401 由 axios 拦截器统一清 token 并派发 <code>kos-auth-expired</code> 事件，App 监听后回登录页，各调用点不各自处理。</p>
+
+<p><b>10.1.7 与章首抽象的三处差异。</b>① 没有四动作矩阵：实现只区分读写，REVIEW / MANAGE 由功能权限码（如 <code>generate:judge</code>、<code>system:acl</code>）表达，而不是对象级动作。② 没有“Source 权限向下继承”：对象各自持有标签，原因是同一 Source 常喂多个库，继承会造成隐性提权；需要一致时由抽取侧按来源标签写对象标签。③ 没有单一 ACL 总开关：拆为 <code>identity-db-enabled</code>（标签从身份库解析）、<code>trusted-header-enabled</code>（接受可信头传入标签，仅供内网网关）、<code>external-tag-mode</code>（外部标签强度）三个，可独立灰度与回滚。</p>
+
+<p><b>10.1.8 验证方式。</b>权限有 16 个端到端校验脚本按阶段覆盖，全部是“真打接口 + 断言可见性”的黑盒校验，而不是读代码推断：<code>scripts/check-acl-phase2.py</code>（基础主体与角色）、<code>phase3-governance</code>、<code>phase4-engineering-closure</code>、<code>phase5-orchestrator</code>、<code>phase6-machine-qualification</code>、<code>phase7-manifest-generation</code>、<code>phase8-neo4j-generation</code>、<code>phase9-graph-generation</code>、<code>phase10</code>、<code>phase11-cross-source</code>（跨来源越权）、<code>phase12-facets</code>（分面计数不泄露）、<code>phase13-evidence-citations</code>、<code>phase15-answer-evidence</code>、<code>phase16-structured-answer</code>、<code>phase17-answer-qualification</code>、<code>phase18-answer-quality-operations</code>。改动 ACL 语义时必须先跑这套脚本，尤其 <code>phase11</code> 与 <code>phase12</code>——它们盯的正是“列表/计数/引用里漏出无权限对象”这类隐蔽越权。</p>
+
+<h3>10.2 知识状态</h3><div class="flow">CANDIDATE → PENDING → APPROVED → ACTIVE
+             ├→ REJECTED
+             └→ CONFLICTED → JUDGED → APPROVED/REJECTED
+ACTIVE → SUPERSEDED | EXPIRED | ARCHIVED
+Derived ACTIVE → STALE → RECOMPUTING → PENDING/ACTIVE</div>
+<h3>10.3 集成服务状态</h3><div class="flow">DRAFT → TESTING → PUBLISHED → DISABLED → ARCHIVED
+                   └→ ERROR</div>
+</section>
+
+<section id="d11"><h2>11. 接口与事件设计</h2>
+<table><thead><tr><th>域</th><th>主要接口</th></tr></thead><tbody>
+<tr><td>Workbench</td><td>/dashboard/summary /dashboard/lifecycle /dashboard/governance</td></tr>
+<tr><td>Create</td><td>/imports /connectors /production/jobs /conflicts /judgments /derivations</td></tr>
+<tr><td>Search</td><td>/search /retrieve /retrieval-profiles /traces /benchmarks</td></tr>
+<tr><td>Integration</td><td>/integration/services /credentials /mcp /api /streams /call-logs</td></tr>
+<tr><td>System</td><td>/models /users /roles /acl /schemas /indexes /tasks /audit</td></tr>
+</tbody></table>
+<div class="note"><b>当前实现路径：</b>上表为逻辑接口域，实际服务前缀为 <code>/api/knowledge/*</code>（dashboard、governance、derivations、evaluations、schema、settings、tasks、acl、env）、<code>/api/integration/*</code>、<code>/api/v1/external/*</code>（开放检索与流式）、<code>/api/external/admin/*</code>（服务与凭证管理）、<code>/api/mcp/*</code>、<code>/api/auth/*</code>、<code>/api/users/*</code>、<code>/api/groups/*</code>、<code>/api/internal/platform/events/*</code>。AI 能力由 Python 服务以 <code>/ai/documents/parse</code>、<code>/ai/extract</code>、<code>/ai/index/*</code>、<code>/ai/standard/search</code>、<code>/ai/entity-resolve</code>、<code>/ai/derive</code> 等内部接口提供。</div>
+<h3>11.1 关键事件</h3>
+<div class="code light">document.imported
+document.parsed
+knowledge.candidate.created
+knowledge.conflict.detected
+knowledge.judgment.completed
+knowledge.derived.created
+knowledge.derived.stale
+knowledge.published
+index.updated
+integration.service.published
+integration.call.completed
+evaluation.completed</div>
+</section>
+
+<section id="d12"><h2>12. 异常、空态与审计</h2>
+<table><thead><tr><th>场景</th><th>产品行为</th></tr></thead><tbody>
+<tr><td>空间无知识</td><td>知识库工作台显示 onboarding：导入文档 / 创建连接器，而不是全屏 0 指标。</td></tr>
+<tr><td>解析失败</td><td>显示失败 Stage、错误摘要、重试；高级模式展示技术日志。</td></tr>
+<tr><td>搜索无结果</td><td>给出过滤条件提示、相近 Query、Knowledge Gap 反馈入口。</td></tr>
+<tr><td>证据不足</td><td>Answer 可返回“证据不足”，并展示已检索到的相关知识。</td></tr>
+<tr><td>越权</td><td>不泄露对象是否存在；审计记录 deny reason。</td></tr>
+<tr><td>集成凭证失效</td><td>401/403 标准错误；控制台显示凭证状态和最近失败。</td></tr>
+</tbody></table>
+</section>
+
+<section id="d13"><h2>13. 响应式与交互规范</h2>
+<p>桌面端为主要知识工程工作台；≥1440px 内容最大宽度建议 1600px，复杂页面允许全宽。Drawer 用于轻量详情和 Trace；需要原文对照、图谱、裁决的复杂任务使用独立页面。所有异步操作返回 taskId 并提供全局任务状态。</p>
+<h3>13.1 主题与状态呈现</h3>
+<table><thead><tr><th>场景</th><th>规范</th></tr></thead><tbody>
+<tr><td>主题切换</td><td>顶栏常驻入口，随时可切；不得把主题设置藏在系统配置里。</td></tr>
+<tr><td>状态呈现</td><td>列表状态列、日志运行列表、批量文件行、详情头部统一使用状态胶囊；状态点仅作辅助。</td></tr>
+<tr><td>状态文案</td><td>展示中文状态（成功 / 失败 / 进行中 / 排队中 / 已取消），前端负责枚举翻译。</td></tr>
+<tr><td>加载与空态</td><td>骨架屏、空态、错误态使用与主题一致的表面与文字层级；错误态使用失败色，不使用红色实心块。</td></tr>
+<tr><td>异步反馈</td><td>进行中使用警告色，成功使用成功色，失败可重试并在文案中给出下一步动作。</td></tr>
+</tbody></table>
+<h3>13.2 断点与密度</h3>
+<p>≥1440px 全宽复杂页；1100–1440px 双列降为单列或保持双列但压缩内边距；≤1100px 侧栏收起为图标条，卡片网格降为两列；≤720px 仅保证查看与关键操作，复杂编辑类任务提示使用桌面端。</p>
+</section>
+
+<section id="d14"><h2>14. 研发拆分与验收</h2>
+<table><thead><tr><th>迭代</th><th>前端/产品交付</th><th>后端/AI 交付</th></tr></thead><tbody>
+<tr><td>R1</td><td>五大导航、空间选择、工作台骨架、资产详情框架</td><td>Space、Dashboard Aggregate API、统一对象 ID/ACL</td></tr>
+<tr><td>R2</td><td>文档导入、Connector、任务详情</td><td>Source/Document/Parser/Chunk Pipeline</td></tr>
+<tr><td>R3</td><td>Card/Assertion/Evidence、裁决</td><td>Extraction、Evidence、Conflict/Judgment</td></tr>
+<tr><td>R4</td><td>搜索、Retrieval Test、Trace</td><td>BM25/Vector/RRF/Rerank、Trace</td></tr>
+<tr><td>R5</td><td>接口服务 API/SSE、凭证、日志</td><td>Integration Gateway、Rate Limit、SSE、Audit</td></tr>
+<tr><td>R6</td><td>衍生、图谱、MCP、Benchmark</td><td>Graph/Derivation、MCP、Evaluation</td></tr>
+</tbody></table>
+<div class="note ok"><b>验收主线：</b>用户能够从“知识概览”发现问题 → 在“知识生成”完成导入/治理 → 在“知识检索”验证可检索性 → 在“接口服务”创建服务并通过 API/MCP/SSE 调用 → 通过 traceId 回到检索证据链。五个一级菜单必须形成闭环，而不是五套独立功能。</div>
+<div class="note"><b>可见性验收：</b>① 管理员登录后知识生成可见 8 个 Tab、接口服务可见 10 个 Tab、系统配置可见 11 个 Tab；② 普通成员（如 <code>VIEWER</code>）知识生成只剩文档导入 / 知识裁决 / 知识衍生，接口服务只剩「服务」，接口概览与凭证不可达；③ 在「系统配置 · 角色菜单」取消某角色的某个入口后，该角色刷新即看不到该 Tab，且通过旧书签访问会回落到模块默认页；④ 无权入口置灰并给出原因提示，点击不发请求；⑤ 未知角色降级为 <code>VIEWER</code>，不会因为脏角色数据拿到越权入口。</div>
+</section>
+</main><footer>企业级智能知识库平台 · 产品详细设计说明书 V2.1 · 五大一级菜单 / 接口服务版 · 角色菜单驱动</footer></div></body></html>

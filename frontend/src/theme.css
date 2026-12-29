@@ -43,7 +43,7 @@
 
   /* 强调文字色：链接、激活项、标签这类「用品牌色写出来的字」。
      不能直接用 brand-300：它在浅色主题下是 #93c5fd，压在浅底上读不清。
-     深浅主题分别选择可读的强调文字色。 */
+     深/浅各取一档，保证两个主题下都是「背景上能读的蓝」。 */
   --accent-text: #93b4fd;
   --accent-text-rgb: 147 180 253;
   --accent-bg: #1d3f8c;   /* 强调胶囊的底色，与 accent-text 成对使用 */
@@ -73,7 +73,7 @@
   --topbar-chip: rgba(255, 255, 255, .08);
   --topbar-chip-hover: rgba(255, 255, 255, .16);
   --topbar-placeholder: rgba(226, 235, 255, .5);
-  /* 实色按钮/徽标上的文字：主色、危险红都是深底高亮，两个主题都用白字 */
+  /* 实色按钮/徽标上的文字：主色蓝、危险红都是深底高亮，两个主题都用白字 */
   --on-brand: #ffffff;
   /* 关系图画布：背景与网格点 */
   --gc-bg: #0e1728;
@@ -107,30 +107,30 @@
   --ink-900-rgb: 15 23 42;
   --ink-950-rgb: 2 6 23;
 
-  /* 浅色主题使用治理平台青色，RGB 通道与下方色值保持一致 */
-  --brand-50-rgb: 240 253 250; --brand-100-rgb: 204 251 241; --brand-200-rgb: 153 246 228;
-  --brand-300-rgb: 94 234 212; --brand-400-rgb: 45 212 191; --brand-500-rgb: 13 133 124;
-  --brand-600-rgb: 15 118 110; --brand-700-rgb: 17 94 89; --brand-800-rgb: 19 78 74;
-  --brand-900-rgb: 18 62 64;
+  /* 品牌主色改为原型蓝紫（#5b5cff 系），亮度分布与原蓝色阶保持一致 */
+  --brand-50-rgb: 240 240 255; --brand-100-rgb: 226 225 255; --brand-200-rgb: 203 202 254;
+  --brand-300-rgb: 172 170 253; --brand-400-rgb: 141 137 250; --brand-500-rgb: 111 108 247;
+  --brand-600-rgb: 91 92 255; --brand-700-rgb: 71 72 224; --brand-800-rgb: 58 58 179;
+  --brand-900-rgb: 38 38 110;
 
-  --bg-base: var(--suite-canvas, #f4f7fa);
+  --bg-base: #f7f8fc;
   --bg-raised: #ffffff;
   --bg-sub: #f1f3f9;
   --bg-sunken: #eef1f8;
-  --ink-1: var(--suite-ink, #142c41);
+  --ink-1: #101326;
   --ink-2: #475569;
   --ink-3: #6a7085;
-  --line-d: var(--suite-line, #dbe5ed);
+  --line-d: #e3e6f0;
   --line: #cbd2e0;
   --line-soft: #d2d6e5;
 
-  --accent-text: #0f766e;
-  --accent-text-rgb: 15 118 110;
-  --accent-bg: #e6f6f3;
+  --accent-text: #4748e0;
+  --accent-text-rgb: 71 72 224;
+  --accent-bg: #eff0ff;
 
-  --brand-50: #f0fdfa; --brand-100: #ccfbf1; --brand-200: #99f6e4; --brand-300: #5eead4;
-  --brand-400: #2dd4bf; --brand-500: #0d857c; --brand-600: #0f766e; --brand-700: #115e59;
-  --brand-800: #134e4a; --brand-900: #123e40;
+  --brand-50: #f0f0ff; --brand-100: #e2e1ff; --brand-200: #cbcafe; --brand-300: #acaafc;
+  --brand-400: #8d89fa; --brand-500: #6f6cf7; --brand-600: #5b5cff; --brand-700: #4748e0;
+  --brand-800: #3a3ab3; --brand-900: #26266e;
   --teal-300: #2dd4bf; --teal-400: #14b8a6; --teal-500: #0d9488;
 
   /* 浅底需要压深状态色，否则黄/绿在白底上读不清；三件套与深色一一对应 */
@@ -138,13 +138,13 @@
   --warn: #d97706; --warn-bg: #fdf3e3; --warn-bd: #f8d9a8;
   --danger: #e5484d; --danger-bg: #fdecec; --danger-bd: #f8c9cb;
   --ok: #22a06b; --ok-bg: #e7f7ef; --ok-bd: #b7e7cf;
-  --info: #0f766e; --info-bg: #e6f6f3; --info-bd: #b5eade;
+  --info: #4748e0; --info-bg: #eff0ff; --info-bd: #d9d9ff;
   --neutral-fg: #475569; --neutral-bg: #eef2f9; --neutral-bd: #e2e8f0;
 
-  --topbar-bg: linear-gradient(96deg, #ffffff 0%, #f6fbfb 40%, #eefaf8 78%, #e3f6f2 100%);
+  --topbar-bg: linear-gradient(96deg, #ffffff 0%, #f6f9ff 40%, #e8f0ff 78%, #e6f7fb 100%);
   --topbar-fg: #0f172a;
   --topbar-muted: rgba(15, 23, 42, .62);
-  --topbar-accent: #0f766e;
+  --topbar-accent: #4748e0;
   --topbar-line: rgba(15, 23, 42, .14);
   --topbar-chip: rgba(15, 23, 42, .04);
   --topbar-chip-hover: rgba(15, 23, 42, .09);
