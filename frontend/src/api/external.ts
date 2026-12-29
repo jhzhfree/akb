@@ -332,7 +332,7 @@ export const fetchPlatformEventTypes = (): Promise<ApiResponse<string[]>> =>
   axios.get('/api/internal/platform/events/types')
 
 export const fetchPlatformEventHistory = (params: {
-  knowledgeBaseId?: string | null
+  knowledgeBaseId?: number | null
   types?: string[]
   sinceId?: number | null
   untilId?: number | null
