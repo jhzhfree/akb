@@ -22,6 +22,37 @@ class ExternalAccessServiceTest {
         mock(EmbedTokenService.class), mock(EmbedTokenLifecycleService.class), new KnowledgeProperties());
 
     @Test
+    void ambiguousEmployeeHeadersCannotFallBackToServiceAccess() {
+        for (String value : Arrays.asList(" ", "one,two", "one")) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.addHeader("X-API-Key", "service");
+            request.addHeader("X-Octop-Identity", value);
+            if ("one".equals(value)) request.addHeader("X-Octop-Identity", "two");
+            assertThrows(com.jh.knowledgeos.exception.UnauthorizedException.class,
+                () -> service.authenticate(request));
+            assertThrows(com.jh.knowledgeos.exception.UnauthorizedException.class,
+                () -> service.authenticateMcpDiscovery(request));
+        }
+        verify(keys, never()).authenticate("service");
+    }
+
+    @Test
+    void retrievalAndMemoryWritesRequireSeparateGrants() {
+        ApiKey credential = key(19L, null);
+        credential.setScopes("QUERY,WRITE,MEMORY_READ");
+        service.assertScope(credential, ApiKey.SCOPE_QUERY);
+        assertThrows(SecurityException.class, () -> service.assertScope(credential, ApiKey.SCOPE_MEMORY_WRITE));
+        credential.setScopes("QUERY,MEMORY_WRITE");
+        credential.setMemoryWriteEnabled(true);
+        service.assertScope(credential, ApiKey.SCOPE_MEMORY_WRITE);
+        credential.setMemoryWriteEnabled(false);
+        assertThrows(SecurityException.class, () -> service.assertScope(credential, ApiKey.SCOPE_MEMORY_WRITE));
+        credential.setMemoryWriteEnabled(true);
+        credential.setIdentityMode("APPLICATION_WORKLOAD");
+        assertThrows(SecurityException.class, () -> service.assertScope(credential, ApiKey.SCOPE_MEMORY_WRITE));
+    }
+
+    @Test
     void principalGrantAllowsMultipleBasesAndRejectsAnUnlistedBase() {
         ApiKey key = key(19L, 10L);
         when(keys.grantedKnowledgeBases(key)).thenReturn(Arrays.asList(10L, 11L));

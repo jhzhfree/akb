@@ -93,7 +93,12 @@ public class ExternalAccessService {
 
     private ApiKey authenticate(HttpServletRequest request, boolean discovery) {
         String octopAssertion = request.getHeader(OCTOP_ASSERTION_HEADER);
-        if (delegatedIdentityEnabled() || (octopAssertion != null && !octopAssertion.trim().isEmpty())) {
+        if (octopAssertion != null && (octopAssertion.trim().isEmpty()
+                || octopAssertion.indexOf(',') >= 0
+                || java.util.Collections.list(request.getHeaders(OCTOP_ASSERTION_HEADER)).size() != 1)) {
+            throw new UnauthorizedException("必须提供唯一且非空的 Octop 身份断言");
+        }
+        if (delegatedIdentityEnabled() || octopAssertion != null) {
             String apiKeyHeader = request.getHeader(HEADER);
             if (apiKeyHeader == null || apiKeyHeader.trim().isEmpty()) {
                 throw new UnauthorizedException("委托身份模式要求通过 X-API-Key 单独提供 Agent 凭证");
